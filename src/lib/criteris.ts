@@ -294,3 +294,15 @@ export const MITJANS_CATALANS = [
 ];
 
 export const TERRITORIS = ["Barcelona", "Catalunya", "Estatal", "Internacional"] as const;
+
+/* ------------------------------------------------------------------ */
+/* Motius per descartar una notícia a mà                              */
+/* ------------------------------------------------------------------ */
+
+/** Opcions que surten en descartar una notícia (també s'hi pot escriure un altre motiu). */
+export const MOTIUS_DESCART = [
+  "Repetida",
+  "No parla de la Capitalitat",
+  "Publicitat, agenda o programació",
+  "No es pot llegir",
+];

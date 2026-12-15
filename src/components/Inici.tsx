@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   aplicaCriteris,
-  canvisUtils,
+  fraseCanvis,
   importaRecull,
+  resumCanvis,
   type Analisi,
   type FaseImportacio,
   type ResumImportacio,
@@ -275,31 +276,23 @@ function AplicarCriteris({
   setAvis: (avis: Avis) => void;
 }) {
   const [estat, setEstat] = useState<EstatCriteris>({ tipus: "repos" });
-  const utils = canvisUtils(analisi);
-  if (!utils.length && estat.tipus === "repos") return null;
-
-  const automatiques = analisi.canvis.filter((c) => c.resultat === "automatica").length;
-  const descartades = analisi.canvis.filter((c) => c.resultat === "descartada").length;
-  const perRevisar = analisi.canvis.filter((c) => c.resultat === "per revisar").length;
+  const resum = resumCanvis(analisi);
+  if (!resum.utils && estat.tipus === "repos") return null;
+  const frase = fraseCanvis(resum);
 
   async function aplica() {
     const ok = window.confirm(
-      `S'aplicaran els criteris automàtics a les ${n(analisi.canvis.length)} notícies pendents:\n\n` +
-        `• ${n(automatiques)} quedaran classificades\n` +
-        `• ${n(descartades)} es descartaran (portades, repetides o continuacions d'un article)\n` +
-        `• ${n(perRevisar)} continuaran per revisar\n\n` +
-        "Les notícies que ja heu revisat o descartat no es tocaran.",
+      `S'aplicaran els criteris automàtics: ${frase}.\n\n` +
+        (resum.perRevisar ? `${n(resum.perRevisar)} notícies continuaran per revisar.\n\n` : "") +
+        "Les notícies que ja heu revisat o descartat a mà no es tocaran.",
     );
     if (!ok) return;
 
     setEstat({ tipus: "aplicant", fets: 0, total: analisi.canvis.length });
     try {
-      const resum = await aplicaCriteris(analisi, (fets, total) => setEstat({ tipus: "aplicant", fets, total }));
+      const fet = await aplicaCriteris(analisi, (fets, total) => setEstat({ tipus: "aplicant", fets, total }));
       await recarrega();
-      setAvis({
-        text: `Fet: ${n(resum.automatiques)} classificades, ${n(resum.descartades)} descartades i ${n(resum.perRevisar)} per revisar.`,
-        tipus: "ok",
-      });
+      setAvis({ text: `Fet: ${fraseCanvis(fet, "fet")}.`, tipus: "ok" });
     } catch (error) {
       console.error(error);
       await recarrega().catch(() => undefined);
@@ -325,12 +318,8 @@ function AplicarCriteris({
   return (
     <div className="banda informativa">
       <div>
-        <b>Hi ha {n(utils.length)} notícies pendents que ja es poden classificar automàticament.</b>
-        <p>
-          Es van importar abans que hi hagués criteris automàtics. Si els apliques, {n(automatiques)} quedaran
-          classificades, {n(descartades)} es descartaran (portades, repetides o pàgines d’un mateix article) i
-          només {n(perRevisar)} continuaran per revisar.
-        </p>
+        <b>Hi ha {n(resum.utils)} notícies a les quals es poden aplicar els criteris automàtics.</b>
+        <p>Si els apliques, {frase}.</p>
       </div>
       <button className="boto primari" onClick={aplica}>
         Aplicar els criteris

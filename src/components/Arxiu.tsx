@@ -15,7 +15,7 @@ import {
   type PressRecull,
 } from "@/lib/model";
 import { exportaCsv } from "@/lib/csv";
-import { Editor, EtiquetaEstat, Pagines, canvisDe, textPagines, useEsborrany } from "./Fitxa";
+import { Editor, EtiquetaEstat, Pagines, TriaMotiu, canvisDe, motiuSuggerit, textPagines, useEsborrany } from "./Fitxa";
 import OpcionsReculls from "./OpcionsReculls";
 
 type Props = {
@@ -193,6 +193,11 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
                   <span>
                     {impact.mediaName} · {etiquetaTipus(impact.mediaType)} · {impact.campaign}
                   </span>
+                  {impact.status === "arxivat" && (
+                    <span className="motiuLlista">
+                      Motiu: {analisi.motiuDescart.get(impact.id) ?? "no consta"}
+                    </span>
+                  )}
                 </span>
                 <span className={`importancia imp-${impact.importance}`}>{etiquetaImportancia(impact.importance)}</span>
                 <EtiquetaEstat status={impact.status} />
@@ -214,7 +219,7 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
         <Detall
           key={obert.id}
           impact={obert}
-          motiu={analisi.descartada.get(obert.id)}
+          motiu={analisi.motiuDescart.get(obert.id)}
           motius={analisi.motius.get(obert.id) ?? []}
           tanca={() => setObertId(null)}
           desa={desa}
@@ -240,6 +245,7 @@ function Detall({
   const { esborrany, canvia } = useEsborrany(impact);
   const canvis = canvisDe(impact, esborrany);
   const hiHaCanvis = Object.keys(canvis).length > 0;
+  const [triantMotiu, setTriantMotiu] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -253,8 +259,8 @@ function Detall({
     };
   }, [tanca]);
 
-  async function canviaEstat(status: Impact["status"]) {
-    await desa(impact.id, { ...canvis, status });
+  async function canviaEstat(status: Impact["status"], extra: Partial<Impact> = {}) {
+    await desa(impact.id, { ...canvis, ...extra, status });
     tanca();
   }
 
@@ -284,7 +290,24 @@ function Detall({
           </div>
 
           <div className="columnaDades">
-            {impact.status === "arxivat" && motiu && <p className="notaEstat">{motiu}</p>}
+            {impact.status === "arxivat" &&
+              (motiu ? (
+                <p className="notaEstat">
+                  <b>Motiu del descart:</b> {motiu}
+                  {!triantMotiu && (
+                    <button className="enllac" onClick={() => setTriantMotiu(true)}>
+                      Canviar
+                    </button>
+                  )}
+                </p>
+              ) : triantMotiu ? null : (
+                <p className="notaEstat">
+                  No consta per què es va descartar.
+                  <button className="enllac" onClick={() => setTriantMotiu(true)}>
+                    Indicar el motiu
+                  </button>
+                </p>
+              ))}
             {impact.status === "pendent" && motius.length > 0 && (
               <div className="motius">
                 <h2>Per què cal revisar-la?</h2>
@@ -298,38 +321,48 @@ function Detall({
 
             <Editor esborrany={esborrany} canvia={canvia} impact={impact} />
 
-            <div className="accions">
-              {impact.status === "arxivat" ? (
-                <button className="boto" onClick={() => canviaEstat("validat")}>
-                  Recuperar
-                  <small>Tornar a comptar-la</small>
+            {triantMotiu ? (
+              <TriaMotiu
+                titol={impact.status === "arxivat" ? "Per què es va descartar?" : "Per què la descartes?"}
+                boto={impact.status === "arxivat" ? "Desar" : "Descartar"}
+                suggerit={motiuSuggerit(motius)}
+                onTria={(motiuTriat) => canviaEstat("arxivat", { topic: motiuTriat })}
+                onCancela={() => setTriantMotiu(false)}
+              />
+            ) : (
+              <div className="accions">
+                {impact.status === "arxivat" ? (
+                  <button className="boto" onClick={() => canviaEstat("validat", { topic: "" })}>
+                    Recuperar
+                    <small>Tornar a comptar-la</small>
+                  </button>
+                ) : (
+                  <button className="boto perill" onClick={() => setTriantMotiu(true)}>
+                    Descartar
+                    <small>No compta a l’informe</small>
+                  </button>
+                )}
+                {impact.status !== "pendent" && impact.status !== "arxivat" && (
+                  <button className="boto" onClick={() => canviaEstat("pendent")}>
+                    Tornar a revisar
+                    <small>Enviar a «Per revisar»</small>
+                  </button>
+                )}
+                <button
+                  className="boto primari"
+                  onClick={() =>
+                    impact.status === "pendent"
+                      ? canviaEstat("validat")
+                      : hiHaCanvis
+                        ? canviaEstat(impact.status === "revisat" ? "validat" : impact.status)
+                        : tanca()
+                  }
+                >
+                  {impact.status === "pendent" ? "Correcte" : hiHaCanvis ? "Desar els canvis" : "Tancar"}
+                  <small>{impact.status === "pendent" ? "Confirmar la notícia" : hiHaCanvis ? "Guardar i tancar" : "Sense canvis"}</small>
                 </button>
-              ) : (
-                <button className="boto perill" onClick={() => canviaEstat("arxivat")}>
-                  Descartar
-                  <small>No és rellevant</small>
-                </button>
-              )}
-              {impact.status !== "pendent" && impact.status !== "arxivat" && (
-                <button className="boto" onClick={() => canviaEstat("pendent")}>
-                  Tornar a revisar
-                  <small>Enviar a «Per revisar»</small>
-                </button>
-              )}
-              <button
-                className="boto primari"
-                onClick={() =>
-                  impact.status === "pendent"
-                    ? canviaEstat("validat")
-                    : hiHaCanvis
-                      ? canviaEstat(impact.status === "revisat" ? "validat" : impact.status)
-                      : tanca()
-                }
-              >
-                {impact.status === "pendent" ? "Correcte" : hiHaCanvis ? "Desar els canvis" : "Tancar"}
-                <small>{impact.status === "pendent" ? "Confirmar la notícia" : hiHaCanvis ? "Guardar i tancar" : "Sense canvis"}</small>
-              </button>
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

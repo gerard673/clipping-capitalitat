@@ -65,6 +65,10 @@ export default function Criteris() {
             Si la mateixa notícia (mateixa adreça web o mateix codi) ja és en aquest recull o en un altre, es descarta
             automàticament perquè no es compti dues vegades. Es pot recuperar des de l’arxiu.
           </p>
+          <p>
+            Cada notícia descartada guarda el motiu: «Repetida» (amb el recull i la pàgina on hi ha l’altra còpia) o
+            el que tria qui la descarta a mà. Es veu a l’arxiu i a l’Excel.
+          </p>
         </article>
 
         <article className="targeta ampla">
@@ -149,6 +153,10 @@ export default function Criteris() {
             <li>No s’ha pogut llegir el nom del mitjà.</li>
             <li>No s’ha pogut saber si és premsa, online, TV o ràdio.</li>
             <li>El text de l’article és una imatge o no es pot llegir, i per tant no se’n sap el titular.</li>
+            <li>
+              El titular s’ha llegit malament del PDF: lletres soltes («m un d o»), paraules partides («Anto- ni»),
+              columnes barrejades o una frase agafada a mitges.
+            </li>
             <li>No parla de la Capitalitat, de Barcelona ni d’arquitectura: potser no és rellevant.</li>
             <li>És una pàgina sense capçalera que podria ser la continuació de l’article anterior.</li>
             <li>No s’ha reconegut el format de la pàgina.</li>

@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { canvisUtils, type Analisi } from "@/lib/automatic";
+import { fraseCanvis, resumCanvis, type Analisi } from "@/lib/automatic";
 import { netejaTitolRecull, type Impact, type PressRecull } from "@/lib/model";
-import { Editor, Pagines, canvisDe, textPagines, useEsborrany } from "./Fitxa";
+import { Editor, Pagines, TriaMotiu, canvisDe, motiuSuggerit, textPagines, useEsborrany } from "./Fitxa";
 import type { Vista } from "./App";
 import OpcionsReculls from "./OpcionsReculls";
 
@@ -38,7 +38,7 @@ export default function Revisio({ impacts, reculls, analisi, desa, unirAmbAnteri
   const cua = filtreRecull ? pendents.filter((i) => i.recullId === filtreRecull) : pendents;
   const index = Math.max(0, cua.findIndex((i) => i.id === actualId));
   const actual = cua[index];
-  const automatitzables = canvisUtils(analisi).length;
+  const perAplicar = resumCanvis(analisi);
 
   const pendentsPerRecull = new Map<string, number>();
   for (const impact of pendents) {
@@ -91,13 +91,11 @@ export default function Revisio({ impacts, reculls, analisi, desa, unirAmbAnteri
         )}
       </div>
 
-      {automatitzables > 0 && (
+      {perAplicar.utils > 0 && (
         <div className="banda informativa">
           <div>
-            <b>
-              {automatitzables.toLocaleString("ca-ES")} d’aquestes notícies es poden classificar automàticament.
-            </b>
-            <p>Es van importar abans que hi hagués els criteris automàtics. Aplica’ls i només quedaran les dubtoses.</p>
+            <b>Hi ha canvis pendents d’aplicar amb els criteris automàtics.</b>
+            <p>Si els apliques, {fraseCanvis(perAplicar)}.</p>
           </div>
           <button className="boto primari" onClick={() => anarA("inici")}>
             Aplicar els criteris
@@ -169,6 +167,7 @@ function FitxaRevisio({
 }) {
   const { esborrany, canvia } = useEsborrany(impact);
   const [error, setError] = useState("");
+  const [descartant, setDescartant] = useState(false);
 
   function confirma() {
     if (!esborrany.mediaName.trim()) {
@@ -237,20 +236,29 @@ function FitxaRevisio({
           </p>
         )}
 
-        <div className="accions">
-          <button className="boto perill" onClick={() => onDescarta(canvisDe(impact, esborrany))}>
-            Descartar
-            <small>No és rellevant</small>
-          </button>
-          <button className="boto" onClick={onSalta}>
-            Saltar
-            <small>La miro després</small>
-          </button>
-          <button className="boto primari" onClick={confirma}>
-            Correcte
-            <small>Desar i passar a la següent</small>
-          </button>
-        </div>
+        {descartant ? (
+          <TriaMotiu
+            titol="Per què la descartes?"
+            suggerit={motiuSuggerit(motius)}
+            onTria={(motiu) => onDescarta({ ...canvisDe(impact, esborrany), topic: motiu })}
+            onCancela={() => setDescartant(false)}
+          />
+        ) : (
+          <div className="accions">
+            <button className="boto perill" onClick={() => setDescartant(true)}>
+              Descartar
+              <small>No compta a l’informe</small>
+            </button>
+            <button className="boto" onClick={onSalta}>
+              Saltar
+              <small>La miro després</small>
+            </button>
+            <button className="boto primari" onClick={confirma}>
+              Correcte
+              <small>Desar i passar a la següent</small>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

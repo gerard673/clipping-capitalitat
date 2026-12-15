@@ -224,6 +224,69 @@ function esLlegible(text: string) {
   return lletres / chars.length > 0.72;
 }
 
+/* ------------------------------------------------------------------ */
+/* Titulars                                                           */
+/* ------------------------------------------------------------------ */
+
+export const MOTIU_TITULAR = "El titular no s'ha llegit bé: escriu-lo mirant la pàgina.";
+
+/** Paraules d'una o dues lletres que sí que existeixen (ca, es, en, fr, it) i sigles habituals. */
+const PARAULES_CURTES = new Set(
+  (
+    "a i o u e y à è é ò ó ú í el la li lo en es és ha he hi ho ja jo de al un us no si sí ni mà ve va fa fe mi ma " +
+    "ta te té tu ti bé ús dé sé su se le ya me da di yo ir ex an at as be by do go if in is it my of on or so to up " +
+    "we du il et ne ce sa je ou où au gli ci vi ed"
+  ).split(" "),
+);
+
+/** Arregla els espais que el PDF posa al voltant dels apòstrofs i les cometes ("d ’ Horta" → "d’Horta"). */
+export function netejaTitol(titol: string) {
+  return titol
+    .replace(/\b([dlsnmt])\s*([’'])\s*(?=[A-Za-zÀ-ÿ])/gi, "$1$2")
+    .replace(/([‘«“])\s+/g, "$1")
+    .replace(/\s+([’»”])(?=\s|[:;,.!?]|$)/g, "$1")
+    .replace(/\s+([:;,.!?])(?=\s|$)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Trossets de paraula solts ("m un d o", "congré s", "l a g ra") que delaten una lectura dolenta. */
+function trossetsSolts(titol: string) {
+  return titol.split(/\s+/).filter((token) => {
+    if (/\d/.test(token) || /^[A-ZÀ-Ý]\.$/.test(token) || /^(https?:|www\.)/i.test(token)) return false;
+    const lletres = token.replace(/[^A-Za-zÀ-ÿ]/g, "");
+    if (!lletres || lletres.length > 2) return false;
+    if (lletres.length === 2 && lletres === lletres.toUpperCase()) return false; // sigles: PP, IA, UE...
+    return !PARAULES_CURTES.has(lletres.toLowerCase());
+  }).length;
+}
+
+/**
+ * Indica si un titular s'ha llegit malament del PDF. Passa sobretot a la premsa escrita, quan el
+ * text és una imatge o les columnes es barregen: lletres soltes, paraules partides o frases
+ * agafades a mitges.
+ */
+export function titolMalLlegit(titol: string, esPremsa: boolean) {
+  const net = titol.trim();
+  if (!net) return false;
+  const paraules = net.split(/\s+/);
+  const solts = trossetsSolts(net);
+  if (solts >= 2 || (solts === 1 && paraules.length <= 4)) return true;
+
+  const lletres = net.match(/[A-Za-zÀ-ÿ]/g) ?? [];
+  const vocals = net.match(/[aeiouàèéíòóúïüAEIOUÀÈÉÍÒÓÚÏÜ]/g) ?? [];
+  if (lletres.length >= 10 && vocals.length / lletres.length < 0.25) return true; // "UBMMFSFTZDIBSM..."
+  const estranys = net.replace(/[\sA-Za-zÀ-ÿ0-9.,;:!?¡¿'’‘"“”«»()\-–—/&%€$#@+·…|]/g, "").length;
+  if (estranys / net.replace(/\s/g, "").length > 0.1) return true; // "#2vŋZ-ŋ&ŋ()0ŋ"
+
+  if (esPremsa) {
+    if (/^[^A-Za-zÀ-ÿ0-9]*[a-zà-ÿ]/.test(net)) return true; // comença a mitja frase: "de la cita Barcelona..."
+    if (/[A-Za-zÀ-ÿ]-\s+[a-zà-ÿ]/.test(net) || /[A-Za-zÀ-ÿ]-$/.test(net)) return true; // "Anto- ni", "perio- ción"
+    if (lletres.length < 8) return true;
+  }
+  return false;
+}
+
 function capitalitza(value: string) {
   const petites = new Set(["de", "del", "la", "el", "les", "els", "i", "y", "d'", "l'", "en", "a"]);
   return value
@@ -931,6 +994,13 @@ export function classificaRecull(paginesEntrada: PaginaEntrada[], context: Conte
     }
     if (grup.dubteContinuacio || fitxa.format === "desconegut") campaign = SENSE_CAMPANYA;
 
+    // Titular mal llegit (lletres soltes, columnes barrejades...): cal escriure'l a mà.
+    const titolNet = fitxa.titol ? netejaTitol(fitxa.titol) : undefined;
+    const esPremsa = fitxa.format === "premsa" || fitxa.format === "premsaAntic";
+    if (titolNet && !grup.dubteContinuacio && titolMalLlegit(titolNet, esPremsa)) {
+      motius.push(MOTIU_TITULAR);
+    }
+
     // Repeticions: la mateixa URL o el mateix codi de document ja s'ha comptat abans.
     const clau = fitxa.codi ? `cod:${fitxa.codi}` : clauUrl(fitxa.url);
     let descartada: string | undefined;
@@ -948,7 +1018,7 @@ export function classificaRecull(paginesEntrada: PaginaEntrada[], context: Conte
 
     const mitjaFinal = mitja ?? "Mitjà pendent";
     const titolFinal =
-      fitxa.titol ??
+      titolNet ??
       (grup.dubteContinuacio
         ? `Possible continuació de la pàgina ${grup.dubteContinuacio}`
         : [mitjaFinal, fitxa.seccio, fitxa.paginaDiari ? `pàg. ${fitxa.paginaDiari}` : undefined].filter(Boolean).join(" · "));
@@ -976,7 +1046,7 @@ export function classificaRecull(paginesEntrada: PaginaEntrada[], context: Conte
       economic_daily: fitxa.valorDiari ?? null,
       economic_monthly: fitxa.valorMensual ?? null,
       campaign,
-      topic: descartada ? "Repetida" : "",
+      topic: descartada ?? "",
       territory: mitja ? detectaTerritori(fitxa, mitjaFinal, domini) : "—",
       language: llegible ? detectaIdioma(textTotal) : "—",
       importance,

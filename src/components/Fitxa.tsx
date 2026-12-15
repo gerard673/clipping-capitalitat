@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CAMPANYA_GENERAL, CAMPANYES, SENSE_CAMPANYA, TERRITORIS } from "@/lib/criteris";
+import { CAMPANYA_GENERAL, CAMPANYES, MOTIUS_DESCART, SENSE_CAMPANYA, TERRITORIS } from "@/lib/criteris";
 import {
   IMPORTANCIES,
   TIPUS,
@@ -266,4 +266,74 @@ export function textPagines(impact: Impact) {
   return impact.pdfPageEnd && impact.pdfPageEnd > impact.pdfPageStart
     ? `Pàgines ${impact.pdfPageStart}–${impact.pdfPageEnd}`
     : `Pàgina ${impact.pdfPageStart}`;
+}
+
+/** Motiu que es proposa en descartar una notícia, segons per què estava per revisar. */
+export function motiuSuggerit(motius: string[]) {
+  const text = motius.join(" ").toLowerCase();
+  if (text.includes("repetida")) return "Repetida";
+  if (text.includes("no parla de la capitalitat")) return "No parla de la Capitalitat";
+  if (text.includes("no es pot llegir") || text.includes("no té text") || text.includes("és una imatge")) return "No es pot llegir";
+  return undefined;
+}
+
+/** Tria del motiu en descartar una notícia. */
+export function TriaMotiu({
+  titol,
+  boto = "Descartar",
+  suggerit,
+  onTria,
+  onCancela,
+}: {
+  titol: string;
+  boto?: string;
+  suggerit?: string;
+  onTria: (motiu: string) => void;
+  onCancela?: () => void;
+}) {
+  const [altre, setAltre] = useState<string | null>(null);
+
+  return (
+    <div className="triaMotiu" role="group" aria-label={titol}>
+      <div className="capTriaMotiu">
+        <h3>{titol}</h3>
+        {onCancela && (
+          <button className="enllac" onClick={onCancela}>
+            Cancel·lar
+          </button>
+        )}
+      </div>
+      <div className="opcionsMotiu">
+        {MOTIUS_DESCART.map((motiu) => (
+          <button key={motiu} className={motiu === suggerit ? "boto suggerit" : "boto"} onClick={() => onTria(motiu)}>
+            {motiu}
+          </button>
+        ))}
+        <button className={altre !== null ? "boto suggerit" : "boto"} onClick={() => setAltre(altre ?? "")}>
+          Un altre motiu…
+        </button>
+      </div>
+      {altre !== null && (
+        <form
+          className="altreMotiu"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (altre.trim()) onTria(altre.trim());
+          }}
+        >
+          <input
+            autoFocus
+            value={altre}
+            maxLength={200}
+            placeholder="Escriu el motiu"
+            aria-label="Motiu"
+            onChange={(e) => setAltre(e.target.value)}
+          />
+          <button className="boto perill" type="submit" disabled={!altre.trim()}>
+            {boto}
+          </button>
+        </form>
+      )}
+    </div>
+  );
 }
