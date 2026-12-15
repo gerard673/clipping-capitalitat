@@ -1,0 +1,343 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { Analisi } from "@/lib/automatic";
+import {
+  ESTATS,
+  TIPUS,
+  dataOrdenable,
+  esSistema,
+  etiquetaImportancia,
+  etiquetaTipus,
+  netejaTitolRecull,
+  normalitzaCerca,
+  type Impact,
+  type PressRecull,
+} from "@/lib/model";
+import { exportaCsv } from "@/lib/csv";
+import { Editor, EtiquetaEstat, Pagines, canvisDe, textPagines, useEsborrany } from "./Fitxa";
+
+type Props = {
+  impacts: Impact[];
+  reculls: PressRecull[];
+  analisi: Analisi;
+  desa: (id: string, fields: Partial<Impact>) => Promise<void>;
+  recullInicial: string;
+};
+
+const PER_PAGINA = 50;
+
+export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }: Props) {
+  const [cerca, setCerca] = useState("");
+  const [recull, setRecull] = useState(recullInicial);
+  const [tipus, setTipus] = useState("");
+  const [campanya, setCampanya] = useState("");
+  const [estat, setEstat] = useState("compten");
+  const [ordre, setOrdre] = useState<"data" | "recull">("recull");
+  const [limit, setLimit] = useState(PER_PAGINA);
+  const [obertId, setObertId] = useState<string | null>(null);
+
+  const ordreRecull = useMemo(() => {
+    const ordenats = [...reculls].sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+    return new Map(ordenats.map((r, index) => [r.id, index]));
+  }, [reculls]);
+
+  const noticies = useMemo(() => impacts.filter((i) => !esSistema(i)), [impacts]);
+  const campanyes = useMemo(
+    () => Array.from(new Set(noticies.map((i) => i.campaign).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ca")),
+    [noticies],
+  );
+
+  const filtrades = useMemo(() => {
+    const termes = normalitzaCerca(cerca).split(" ").filter(Boolean);
+    return noticies
+      .filter((i) => {
+        if (recull && i.recullId !== recull) return false;
+        if (tipus && i.mediaType !== tipus) return false;
+        if (campanya && i.campaign !== campanya) return false;
+        if (estat === "compten" && !(i.status === "revisat" || i.status === "validat")) return false;
+        if (estat !== "compten" && estat && i.status !== estat) return false;
+        if (termes.length) {
+          const text = normalitzaCerca(`${i.title} ${i.mediaName} ${i.campaign} ${i.url ?? ""} ${i.author ?? ""}`);
+          if (!termes.every((t) => text.includes(t))) return false;
+        }
+        return true;
+      })
+      .sort((a, b) =>
+        ordre === "data"
+          ? dataOrdenable(b.publishedAt) - dataOrdenable(a.publishedAt)
+          : (ordreRecull.get(a.recullId ?? "") ?? 999) - (ordreRecull.get(b.recullId ?? "") ?? 999) ||
+            a.pdfPageStart - b.pdfPageStart,
+      );
+  }, [noticies, cerca, recull, tipus, campanya, estat, ordre, ordreRecull]);
+
+  const visibles = filtrades.slice(0, limit);
+  const obert = obertId ? impacts.find((i) => i.id === obertId) : undefined;
+  const hiHaFiltres = Boolean(cerca || recull || tipus || campanya || estat !== "compten");
+
+  function reinicia(fn: () => void) {
+    fn();
+    setLimit(PER_PAGINA);
+  }
+
+  return (
+    <section className="pantalla">
+      <div className="capPantalla">
+        <div>
+          <h1>Arxiu de notícies</h1>
+          <p className="entradeta">Busca qualsevol notícia i obre-la per veure la pàgina o corregir-ne les dades.</p>
+        </div>
+        <button
+          className="boto"
+          onClick={() => exportaCsv(filtrades, `noticies-${new Date().toISOString().slice(0, 10)}.csv`)}
+        >
+          Descarregar Excel (CSV)
+        </button>
+      </div>
+
+      <div className="barraFiltres">
+        <label className="cerca">
+          <span className="ocult">Cerca</span>
+          <input
+            type="search"
+            value={cerca}
+            placeholder="Cerca per titular, mitjà, campanya…"
+            onChange={(e) => reinicia(() => setCerca(e.target.value))}
+          />
+        </label>
+
+        <label className="filtre">
+          <span>Recull</span>
+          <select value={recull} onChange={(e) => reinicia(() => setRecull(e.target.value))}>
+            <option value="">Tots</option>
+            {reculls.map((r) => (
+              <option key={r.id} value={r.id}>
+                {netejaTitolRecull(r.title)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="filtre">
+          <span>Tipus</span>
+          <select value={tipus} onChange={(e) => reinicia(() => setTipus(e.target.value))}>
+            <option value="">Tots</option>
+            {TIPUS.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="filtre">
+          <span>Campanya</span>
+          <select value={campanya} onChange={(e) => reinicia(() => setCampanya(e.target.value))}>
+            <option value="">Totes</option>
+            {campanyes.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="filtre">
+          <span>Estat</span>
+          <select value={estat} onChange={(e) => reinicia(() => setEstat(e.target.value))}>
+            <option value="compten">Classificades</option>
+            {ESTATS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+            <option value="">Totes</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="infoResultats">
+        <span>
+          <b>{filtrades.length.toLocaleString("ca-ES")}</b> notícies
+          {hiHaFiltres && (
+            <button
+              className="enllac"
+              onClick={() =>
+                reinicia(() => {
+                  setCerca("");
+                  setRecull("");
+                  setTipus("");
+                  setCampanya("");
+                  setEstat("compten");
+                })
+              }
+            >
+              Treure els filtres
+            </button>
+          )}
+        </span>
+        <label className="ordre">
+          Ordenar per
+          <select value={ordre} onChange={(e) => setOrdre(e.target.value as "data" | "recull")}>
+            <option value="recull">recull i pàgina</option>
+            <option value="data">data de publicació</option>
+          </select>
+        </label>
+      </div>
+
+      {filtrades.length === 0 ? (
+        <p className="buit">Cap notícia coincideix amb la cerca.</p>
+      ) : (
+        <ul className="llistaNoticies">
+          {visibles.map((impact) => (
+            <li key={impact.id}>
+              <button onClick={() => setObertId(impact.id)}>
+                <span className="dataNoticia">{impact.publishedAt || "—"}</span>
+                <span className="cosNoticia">
+                  <b>{impact.title || "Sense titular"}</b>
+                  <span>
+                    {impact.mediaName} · {etiquetaTipus(impact.mediaType)} · {impact.campaign}
+                  </span>
+                </span>
+                <span className={`importancia imp-${impact.importance}`}>{etiquetaImportancia(impact.importance)}</span>
+                <EtiquetaEstat status={impact.status} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {filtrades.length > limit && (
+        <div className="centrat">
+          <button className="boto" onClick={() => setLimit((l) => l + PER_PAGINA)}>
+            Mostrar-ne més ({(filtrades.length - limit).toLocaleString("ca-ES")} més)
+          </button>
+        </div>
+      )}
+
+      {obert && (
+        <Detall
+          key={obert.id}
+          impact={obert}
+          motiu={analisi.descartada.get(obert.id)}
+          motius={analisi.motius.get(obert.id) ?? []}
+          tanca={() => setObertId(null)}
+          desa={desa}
+        />
+      )}
+    </section>
+  );
+}
+
+function Detall({
+  impact,
+  motiu,
+  motius,
+  tanca,
+  desa,
+}: {
+  impact: Impact;
+  motiu?: string;
+  motius: string[];
+  tanca: () => void;
+  desa: (id: string, fields: Partial<Impact>) => Promise<void>;
+}) {
+  const { esborrany, canvia } = useEsborrany(impact);
+  const canvis = canvisDe(impact, esborrany);
+  const hiHaCanvis = Object.keys(canvis).length > 0;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") tanca();
+    };
+    window.addEventListener("keydown", onKey);
+    document.body.classList.add("ambModal");
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.classList.remove("ambModal");
+    };
+  }, [tanca]);
+
+  async function canviaEstat(status: Impact["status"]) {
+    await desa(impact.id, { ...canvis, status });
+    tanca();
+  }
+
+  return (
+    <div className="fonsModal" onClick={tanca}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={impact.title} onClick={(e) => e.stopPropagation()}>
+        <div className="capModal">
+          <div>
+            <EtiquetaEstat status={impact.status} />
+            <span className="contextModal">
+              {netejaTitolRecull(impact.recull)} · {textPagines(impact)}
+            </span>
+          </div>
+          <button className="tancar" onClick={tanca} aria-label="Tancar">
+            ×
+          </button>
+        </div>
+
+        <div className="cosModal">
+          <div className="columnaImatge">
+            {impact.url && (
+              <a className="enllacOriginal" href={impact.url} target="_blank" rel="noreferrer">
+                Obrir la notícia original ↗
+              </a>
+            )}
+            <Pagines impact={impact} />
+          </div>
+
+          <div className="columnaDades">
+            {impact.status === "arxivat" && motiu && <p className="notaEstat">{motiu}</p>}
+            {impact.status === "pendent" && motius.length > 0 && (
+              <div className="motius">
+                <h2>Per què cal revisar-la?</h2>
+                <ul>
+                  {motius.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <Editor esborrany={esborrany} canvia={canvia} impact={impact} />
+
+            <div className="accions">
+              {impact.status === "arxivat" ? (
+                <button className="boto" onClick={() => canviaEstat("validat")}>
+                  Recuperar
+                  <small>Tornar a comptar-la</small>
+                </button>
+              ) : (
+                <button className="boto perill" onClick={() => canviaEstat("arxivat")}>
+                  Descartar
+                  <small>No és rellevant</small>
+                </button>
+              )}
+              {impact.status !== "pendent" && impact.status !== "arxivat" && (
+                <button className="boto" onClick={() => canviaEstat("pendent")}>
+                  Tornar a revisar
+                  <small>Enviar a «Per revisar»</small>
+                </button>
+              )}
+              <button
+                className="boto primari"
+                onClick={() =>
+                  impact.status === "pendent"
+                    ? canviaEstat("validat")
+                    : hiHaCanvis
+                      ? canviaEstat(impact.status === "revisat" ? "validat" : impact.status)
+                      : tanca()
+                }
+              >
+                {impact.status === "pendent" ? "Correcte" : hiHaCanvis ? "Desar els canvis" : "Tancar"}
+                <small>{impact.status === "pendent" ? "Confirmar la notícia" : hiHaCanvis ? "Guardar i tancar" : "Sense canvis"}</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

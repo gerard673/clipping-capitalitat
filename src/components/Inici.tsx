@@ -1,0 +1,417 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  aplicaCriteris,
+  canvisUtils,
+  importaRecull,
+  type Analisi,
+  type FaseImportacio,
+  type ResumImportacio,
+} from "@/lib/automatic";
+import { compta, esSistema, netejaTitolRecull, type Impact, type PressRecull } from "@/lib/model";
+import type { Avis, Vista } from "./App";
+
+type Props = {
+  impacts: Impact[];
+  reculls: PressRecull[];
+  analisi: Analisi;
+  recarrega: () => Promise<void>;
+  setAvis: (avis: Avis) => void;
+  anarA: (vista: Vista) => void;
+  obreArxiu: (recullId?: string) => void;
+  eliminaRecull: (recull: PressRecull) => Promise<void>;
+};
+
+const n = (value: number) => value.toLocaleString("ca-ES");
+
+export default function Inici({ impacts, reculls, analisi, recarrega, setAvis, anarA, obreArxiu, eliminaRecull }: Props) {
+  const perRevisar = impacts.filter((i) => i.status === "pendent").length;
+  const classificades = impacts.filter(compta).length;
+
+  return (
+    <section className="pantalla">
+      <div className="capPantalla">
+        <div>
+          <h1>Reculls de premsa</h1>
+          <p className="entradeta">
+            Puja el PDF del recull i l’eina en classificarà les notícies. Només hauràs de revisar les que tinguin dubtes.
+          </p>
+        </div>
+      </div>
+
+      <Pujada analisi={analisi} recarrega={recarrega} anarA={anarA} />
+
+      <AplicarCriteris analisi={analisi} recarrega={recarrega} setAvis={setAvis} />
+
+      <div className="resum3">
+        <button className={`targetaXifra ${perRevisar ? "destacada" : ""}`} onClick={() => anarA("revisio")}>
+          <b>{n(perRevisar)}</b>
+          <span>per revisar</span>
+          <small>{perRevisar ? "Començar a revisar →" : "Tot al dia"}</small>
+        </button>
+        <button className="targetaXifra" onClick={() => obreArxiu()}>
+          <b>{n(classificades)}</b>
+          <span>notícies classificades</span>
+          <small>Veure l’arxiu →</small>
+        </button>
+        <button className="targetaXifra" onClick={() => anarA("informe")}>
+          <b>{n(reculls.length)}</b>
+          <span>reculls importats</span>
+          <small>Veure l’informe →</small>
+        </button>
+      </div>
+
+      <LlistaReculls impacts={impacts} reculls={reculls} obreArxiu={obreArxiu} eliminaRecull={eliminaRecull} />
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+type EstatPujada =
+  | { tipus: "repos" }
+  | { tipus: "triat"; fitxers: File[] }
+  | { tipus: "processant"; fitxers: File[]; actual: number; fase: FaseImportacio }
+  | { tipus: "fet"; resums: ResumImportacio[]; errors: string[] };
+
+function Pujada({ analisi, recarrega, anarA }: { analisi: Analisi; recarrega: () => Promise<void>; anarA: (v: Vista) => void }) {
+  const [estat, setEstat] = useState<EstatPujada>({ tipus: "repos" });
+  const [sobre, setSobre] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  const processant = estat.tipus === "processant";
+
+  useEffect(() => {
+    if (!processant) return;
+    const avisa = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", avisa);
+    return () => window.removeEventListener("beforeunload", avisa);
+  }, [processant]);
+
+  function tria(llista: FileList | null) {
+    const fitxers = Array.from(llista ?? []).filter(
+      (f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"),
+    );
+    if (fitxers.length) setEstat({ tipus: "triat", fitxers });
+  }
+
+  async function processa(fitxers: File[]) {
+    const resums: ResumImportacio[] = [];
+    const errors: string[] = [];
+
+    for (let i = 0; i < fitxers.length; i++) {
+      const fitxer = fitxers[i];
+      try {
+        const resum = await importaRecull(fitxer, analisi, (fase) =>
+          setEstat({ tipus: "processant", fitxers, actual: i, fase }),
+        );
+        resums.push(resum);
+      } catch (error) {
+        console.error(error);
+        errors.push(
+          `${fitxer.name}: no s'ha pogut processar. ${error instanceof Error ? error.message : ""}`.trim(),
+        );
+      }
+    }
+
+    await recarrega().catch(() => undefined);
+    setEstat({ tipus: "fet", resums, errors });
+  }
+
+  if (estat.tipus === "processant") {
+    const { fase, fitxers, actual } = estat;
+    const passos = [
+      { id: "pujant", text: "Pujant el PDF" },
+      { id: "llegint", text: fase.fase === "llegint" ? `Llegint les pàgines (${fase.pagina} de ${fase.total})` : "Llegint les pàgines" },
+      { id: "classificant", text: "Classificant les notícies" },
+      { id: "desant", text: "Desant-ho tot" },
+    ];
+    const indexFase = passos.findIndex((p) => p.id === fase.fase);
+    const percent =
+      fase.fase === "pujant" ? 4 : fase.fase === "llegint" ? 5 + Math.round((fase.pagina / fase.total) * 85) : fase.fase === "classificant" ? 92 : 97;
+
+    return (
+      <div className="targeta pujada processant" aria-live="polite">
+        <h2>
+          Processant {fitxers.length > 1 ? `el recull ${actual + 1} de ${fitxers.length}` : "el recull"}
+        </h2>
+        <p className="nomFitxer">{fase.fitxer}</p>
+        <div className="barra" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+          <i style={{ width: `${percent}%` }} />
+        </div>
+        <ol className="passos">
+          {passos.map((pas, index) => (
+            <li key={pas.id} className={index < indexFase ? "fet" : index === indexFase ? "actiu" : ""}>
+              {pas.text}
+            </li>
+          ))}
+        </ol>
+        <p className="nota">No tanquis aquesta pestanya fins que acabi. Un recull de 100 pàgines triga uns minuts.</p>
+      </div>
+    );
+  }
+
+  if (estat.tipus === "fet") {
+    const perRevisar = estat.resums.reduce((s, r) => s + r.perRevisar, 0);
+    return (
+      <div className="targeta pujada fet">
+        <h2>{estat.resums.length ? "Fet! El recull ja és a l'arxiu" : "No s'ha pogut importar"}</h2>
+        {estat.resums.map((r) => (
+          <div key={r.recullId} className="resumImportacio">
+            <b>{r.titol}</b>
+            <p>
+              {n(r.pagines)} pàgines · {n(r.noticies)} notícies
+            </p>
+            <ul>
+              <li className="ok">
+                {n(r.automatiques)} {r.automatiques === 1 ? "classificada" : "classificades"} automàticament
+              </li>
+              <li className={r.perRevisar ? "alerta" : "ok"}>{n(r.perRevisar)} per revisar</li>
+              {r.descartades > 0 && (
+                <li className="neutre">
+                  {n(r.descartades)} {r.descartades === 1 ? "descartada (repetida)" : "descartades (repetides)"}
+                </li>
+              )}
+            </ul>
+          </div>
+        ))}
+        {estat.errors.map((e) => (
+          <p key={e} className="errorFormulari">
+            {e}
+          </p>
+        ))}
+        <div className="filaBotons">
+          {perRevisar > 0 && (
+            <button className="boto primari" onClick={() => anarA("revisio")}>
+              {perRevisar === 1 ? "Revisar la notícia dubtosa" : `Revisar les ${n(perRevisar)} notícies dubtoses`}
+            </button>
+          )}
+          <button className="boto" onClick={() => setEstat({ tipus: "repos" })}>
+            Pujar un altre recull
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`targeta pujada zona ${sobre ? "sobre" : ""}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setSobre(true);
+      }}
+      onDragLeave={() => setSobre(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setSobre(false);
+        tria(e.dataTransfer.files);
+      }}
+    >
+      <input
+        ref={input}
+        type="file"
+        accept="application/pdf,.pdf"
+        multiple
+        hidden
+        onChange={(e) => {
+          tria(e.target.files);
+          e.target.value = "";
+        }}
+      />
+
+      {estat.tipus === "triat" ? (
+        <>
+          <h2>{estat.fitxers.length === 1 ? "Recull a punt de pujar" : `${estat.fitxers.length} reculls a punt de pujar`}</h2>
+          <ul className="fitxersTriats">
+            {estat.fitxers.map((f) => (
+              <li key={f.name}>
+                <b>{netejaTitolRecull(f.name.replace(/\.pdf$/i, ""))}</b>
+                <span>{(f.size / 1024 / 1024).toLocaleString("ca-ES", { maximumFractionDigits: 1 })} MB</span>
+              </li>
+            ))}
+          </ul>
+          <div className="filaBotons">
+            <button className="boto primari gran" onClick={() => processa(estat.fitxers)}>
+              Començar
+            </button>
+            <button className="boto" onClick={() => setEstat({ tipus: "repos" })}>
+              Cancel·lar
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="iconaPdf" aria-hidden>
+            PDF
+          </div>
+          <h2>Afegeix un recull nou</h2>
+          <p>Arrossega aquí el PDF del recull de premsa, o bé</p>
+          <button className="boto primari gran" onClick={() => input.current?.click()}>
+            Tria el fitxer
+          </button>
+          <p className="nota">Pots triar-ne més d’un alhora.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+type EstatCriteris = { tipus: "repos" } | { tipus: "aplicant"; fets: number; total: number };
+
+function AplicarCriteris({
+  analisi,
+  recarrega,
+  setAvis,
+}: {
+  analisi: Analisi;
+  recarrega: () => Promise<void>;
+  setAvis: (avis: Avis) => void;
+}) {
+  const [estat, setEstat] = useState<EstatCriteris>({ tipus: "repos" });
+  const utils = canvisUtils(analisi);
+  if (!utils.length && estat.tipus === "repos") return null;
+
+  const automatiques = analisi.canvis.filter((c) => c.resultat === "automatica").length;
+  const descartades = analisi.canvis.filter((c) => c.resultat === "descartada").length;
+  const perRevisar = analisi.canvis.filter((c) => c.resultat === "per revisar").length;
+
+  async function aplica() {
+    const ok = window.confirm(
+      `S'aplicaran els criteris automàtics a les ${n(analisi.canvis.length)} notícies pendents:\n\n` +
+        `• ${n(automatiques)} quedaran classificades\n` +
+        `• ${n(descartades)} es descartaran (portades, repetides o continuacions d'un article)\n` +
+        `• ${n(perRevisar)} continuaran per revisar\n\n` +
+        "Les notícies que ja heu revisat o descartat no es tocaran.",
+    );
+    if (!ok) return;
+
+    setEstat({ tipus: "aplicant", fets: 0, total: analisi.canvis.length });
+    try {
+      const resum = await aplicaCriteris(analisi, (fets, total) => setEstat({ tipus: "aplicant", fets, total }));
+      await recarrega();
+      setAvis({
+        text: `Fet: ${n(resum.automatiques)} classificades, ${n(resum.descartades)} descartades i ${n(resum.perRevisar)} per revisar.`,
+        tipus: "ok",
+      });
+    } catch (error) {
+      console.error(error);
+      await recarrega().catch(() => undefined);
+      setAvis({ text: "S'ha aturat a mig camí. Torna a prémer el botó per acabar.", tipus: "error" });
+    }
+    setEstat({ tipus: "repos" });
+  }
+
+  if (estat.tipus === "aplicant") {
+    const percent = Math.round((estat.fets / Math.max(estat.total, 1)) * 100);
+    return (
+      <div className="banda informativa" aria-live="polite">
+        <div className="creix">
+          <b>Aplicant els criteris automàtics… {n(estat.fets)} de {n(estat.total)}</b>
+          <div className="barra">
+            <i style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="banda informativa">
+      <div>
+        <b>Hi ha {n(utils.length)} notícies pendents que ja es poden classificar automàticament.</b>
+        <p>
+          Es van importar abans que hi hagués criteris automàtics. Si els apliques, {n(automatiques)} quedaran
+          classificades, {n(descartades)} es descartaran (portades, repetides o pàgines d’un mateix article) i
+          només {n(perRevisar)} continuaran per revisar.
+        </p>
+      </div>
+      <button className="boto primari" onClick={aplica}>
+        Aplicar els criteris
+      </button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function LlistaReculls({
+  impacts,
+  reculls,
+  obreArxiu,
+  eliminaRecull,
+}: {
+  impacts: Impact[];
+  reculls: PressRecull[];
+  obreArxiu: (recullId?: string) => void;
+  eliminaRecull: (recull: PressRecull) => Promise<void>;
+}) {
+  const [eliminant, setEliminant] = useState<string | null>(null);
+
+  const comptes = new Map<string, { noticies: number; perRevisar: number }>();
+  for (const impact of impacts) {
+    if (!impact.recullId || esSistema(impact)) continue;
+    const c = comptes.get(impact.recullId) ?? { noticies: 0, perRevisar: 0 };
+    if (impact.status !== "arxivat") c.noticies++;
+    if (impact.status === "pendent") c.perRevisar++;
+    comptes.set(impact.recullId, c);
+  }
+
+  return (
+    <div className="seccio">
+      <h2>Reculls importats</h2>
+      {reculls.length === 0 ? (
+        <p className="buit">Encara no hi ha cap recull. Puja’n el primer a dalt.</p>
+      ) : (
+        <ul className="llistaReculls">
+          {reculls.map((recull) => {
+            const c = comptes.get(recull.id) ?? { noticies: 0, perRevisar: 0 };
+            return (
+              <li key={recull.id}>
+                <div className="infoRecull">
+                  <b>{netejaTitolRecull(recull.title)}</b>
+                  <span>
+                    {n(c.noticies)} notícies
+                    {c.perRevisar > 0 && <em> · {n(c.perRevisar)} per revisar</em>}
+                    {recull.createdAt && <> · importat el {new Date(recull.createdAt).toLocaleDateString("ca-ES")}</>}
+                  </span>
+                </div>
+                <div className="accionsRecull">
+                  <button className="boto petit" onClick={() => obreArxiu(recull.id)}>
+                    Veure notícies
+                  </button>
+                  {recull.pdfFileUrl && (
+                    <a className="boto petit" href={recull.pdfFileUrl} target="_blank" rel="noreferrer">
+                      PDF ↗
+                    </a>
+                  )}
+                  <button
+                    className="boto petit textPerill"
+                    disabled={eliminant === recull.id}
+                    onClick={async () => {
+                      const ok = window.confirm(
+                        `Vols eliminar el recull «${netejaTitolRecull(recull.title)}»?\n\n` +
+                          "S'esborraran el PDF i totes les seves notícies, també les revisades. No es pot desfer.",
+                      );
+                      if (!ok) return;
+                      setEliminant(recull.id);
+                      await eliminaRecull(recull);
+                      setEliminant(null);
+                    }}
+                  >
+                    {eliminant === recull.id ? "Eliminant…" : "Eliminar"}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

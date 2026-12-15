@@ -1,0 +1,269 @@
+"use client";
+
+import { useState } from "react";
+import { CAMPANYA_GENERAL, CAMPANYES, SENSE_CAMPANYA, TERRITORIS } from "@/lib/criteris";
+import {
+  IMPORTANCIES,
+  TIPUS,
+  etiquetaEstat,
+  euros,
+  numero,
+  type Impact,
+} from "@/lib/model";
+
+export const CAMPS_EDITABLES = [
+  "mediaType",
+  "mediaName",
+  "title",
+  "publishedAt",
+  "campaign",
+  "importance",
+  "language",
+  "territory",
+  "url",
+  "author",
+  "notes",
+] as const;
+
+export type Esborrany = Pick<Impact, (typeof CAMPS_EDITABLES)[number]>;
+
+export function esborranyDe(impact: Impact): Esborrany {
+  return {
+    mediaType: impact.mediaType,
+    mediaName: impact.mediaName === "Mitjà pendent" ? "" : impact.mediaName,
+    title: impact.title,
+    publishedAt: impact.publishedAt,
+    campaign: impact.campaign,
+    importance: impact.importance,
+    language: impact.language,
+    territory: impact.territory,
+    url: impact.url ?? "",
+    author: impact.author ?? "",
+    notes: impact.notes,
+  };
+}
+
+/** Retorna només els camps que han canviat. */
+export function canvisDe(impact: Impact, esborrany: Esborrany) {
+  const original = esborranyDe(impact);
+  const canvis: Partial<Impact> = {};
+  for (const camp of CAMPS_EDITABLES) {
+    if (original[camp] !== esborrany[camp]) {
+      (canvis as Record<string, unknown>)[camp] = esborrany[camp];
+    }
+  }
+  return canvis;
+}
+
+export function useEsborrany(impact: Impact) {
+  const [esborrany, setEsborrany] = useState<Esborrany>(() => esborranyDe(impact));
+  const canvia = <K extends keyof Esborrany>(camp: K, valor: Esborrany[K]) =>
+    setEsborrany((actual) => ({ ...actual, [camp]: valor }));
+  return { esborrany, canvia };
+}
+
+const IDIOMES = ["Català", "Castellà", "Anglès", "Francès", "Italià", "Altres", "—"];
+
+export function Editor({
+  esborrany,
+  canvia,
+  impact,
+}: {
+  esborrany: Esborrany;
+  canvia: <K extends keyof Esborrany>(camp: K, valor: Esborrany[K]) => void;
+  impact: Impact;
+}) {
+  const campanyes = [...CAMPANYES.map((c) => c.nom), CAMPANYA_GENERAL, SENSE_CAMPANYA];
+  if (esborrany.campaign && !campanyes.includes(esborrany.campaign)) campanyes.push(esborrany.campaign);
+  const idiomes = IDIOMES.includes(esborrany.language) || !esborrany.language ? IDIOMES : [...IDIOMES, esborrany.language];
+  const territoris: string[] = [...TERRITORIS, "—"];
+  if (esborrany.territory && !territoris.includes(esborrany.territory)) territoris.push(esborrany.territory);
+
+  return (
+    <div className="editor">
+      <fieldset className="camp">
+        <legend>Tipus</legend>
+        <div className="segmentat">
+          {TIPUS.map((tipus) => (
+            <button
+              type="button"
+              key={tipus.value}
+              className={esborrany.mediaType === tipus.value ? "triat" : ""}
+              aria-pressed={esborrany.mediaType === tipus.value}
+              onClick={() => canvia("mediaType", tipus.value)}
+            >
+              {tipus.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <label className="camp">
+        <span>Mitjà</span>
+        <input
+          value={esborrany.mediaName}
+          placeholder="Nom del diari, web, ràdio o televisió"
+          onChange={(e) => canvia("mediaName", e.target.value)}
+        />
+      </label>
+
+      <label className="camp">
+        <span>Titular</span>
+        <textarea rows={3} value={esborrany.title} onChange={(e) => canvia("title", e.target.value)} />
+      </label>
+
+      <div className="dosColumnes">
+        <label className="camp">
+          <span>Data</span>
+          <input
+            value={esborrany.publishedAt}
+            placeholder="dd/mm/aaaa"
+            onChange={(e) => canvia("publishedAt", e.target.value)}
+          />
+        </label>
+
+        <label className="camp">
+          <span>Campanya</span>
+          <select value={esborrany.campaign} onChange={(e) => canvia("campaign", e.target.value)}>
+            {campanyes.map((nom) => (
+              <option key={nom} value={nom}>
+                {nom}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <fieldset className="camp">
+        <legend>Importància</legend>
+        <div className="segmentat">
+          {IMPORTANCIES.map((imp) => (
+            <button
+              type="button"
+              key={imp.value}
+              className={esborrany.importance === imp.value ? `triat imp-${imp.value}` : ""}
+              aria-pressed={esborrany.importance === imp.value}
+              onClick={() => canvia("importance", imp.value)}
+            >
+              {imp.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <details className="mesDades">
+        <summary>Més dades</summary>
+
+        <div className="dosColumnes">
+          <label className="camp">
+            <span>Idioma</span>
+            <select value={esborrany.language} onChange={(e) => canvia("language", e.target.value)}>
+              {idiomes.map((idioma) => (
+                <option key={idioma} value={idioma}>
+                  {idioma}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="camp">
+            <span>Territori</span>
+            <select value={esborrany.territory} onChange={(e) => canvia("territory", e.target.value)}>
+              {territoris.map((territori) => (
+                <option key={territori} value={territori}>
+                  {territori}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <label className="camp">
+          <span>Enllaç (URL)</span>
+          <input value={esborrany.url} onChange={(e) => canvia("url", e.target.value)} />
+        </label>
+
+        <label className="camp">
+          <span>Autor/a</span>
+          <input value={esborrany.author} onChange={(e) => canvia("author", e.target.value)} />
+        </label>
+
+        <label className="camp">
+          <span>Notes internes</span>
+          <textarea rows={2} value={esborrany.notes} onChange={(e) => canvia("notes", e.target.value)} />
+        </label>
+
+        <Metriques impact={impact} />
+      </details>
+    </div>
+  );
+}
+
+export function Metriques({ impact }: { impact: Impact }) {
+  const files: [string, string][] = [
+    ["Difusió", numero(impact.diffusion)],
+    ["Lectors / audiència (OTS)", numero(impact.ots)],
+    ["Audiència mensual", numero(impact.audienceMonthly)],
+    ["Audiència diària (AMD)", numero(impact.amd ?? impact.audienceDaily)],
+    ["Valor publicitari (AVE)", euros(impact.ave)],
+    ["Valor online mensual", euros(impact.economicMonthly)],
+    ["Secció", impact.section ?? "—"],
+    ["Pàgina del diari", impact.pageNumber ?? "—"],
+  ];
+  const visibles = files.filter(([, valor]) => valor !== "—");
+  if (!visibles.length) return null;
+
+  return (
+    <dl className="metriques">
+      {visibles.map(([etiqueta, valor]) => (
+        <div key={etiqueta}>
+          <dt>{etiqueta}</dt>
+          <dd>{valor}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** URL de la imatge de cada pàgina del PDF que forma la notícia. */
+export function imatgesDe(impact: Impact) {
+  if (!impact.pageImage) return [];
+  const final = impact.pdfPageEnd ?? impact.pdfPageStart;
+  const urls = [impact.pageImage];
+  const patro = /page-(\d{3})\.png/;
+  if (final > impact.pdfPageStart && patro.test(impact.pageImage)) {
+    for (let pagina = impact.pdfPageStart + 1; pagina <= Math.min(final, impact.pdfPageStart + 15); pagina++) {
+      urls.push(impact.pageImage.replace(patro, `page-${String(pagina).padStart(3, "0")}.png`));
+    }
+  }
+  return urls;
+}
+
+export function Pagines({ impact }: { impact: Impact }) {
+  const imatges = imatgesDe(impact);
+
+  if (!imatges.length) {
+    return <div className="senseImatge">No hi ha imatge d’aquesta pàgina.</div>;
+  }
+
+  return (
+    <div className="pagines">
+      {imatges.map((url, index) => (
+        <a key={url} href={url} target="_blank" rel="noreferrer" title="Obrir la pàgina en gran">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={`Pàgina ${impact.pdfPageStart + index} del recull`} loading="lazy" />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+export function EtiquetaEstat({ status }: { status: string }) {
+  return <span className={`etiqueta estat-${status}`}>{etiquetaEstat(status)}</span>;
+}
+
+export function textPagines(impact: Impact) {
+  return impact.pdfPageEnd && impact.pdfPageEnd > impact.pdfPageStart
+    ? `Pàgines ${impact.pdfPageStart}–${impact.pdfPageEnd}`
+    : `Pàgina ${impact.pdfPageStart}`;
+}

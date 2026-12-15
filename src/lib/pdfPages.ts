@@ -7,6 +7,8 @@ export type RenderedPdfPage = {
   links: string[];
 };
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 function buildLinesFromTextItems(items: any[]) {
   const positioned = items
     .map((item: any) => {
@@ -44,7 +46,11 @@ function buildLinesFromTextItems(items: any[]) {
     .filter(Boolean);
 }
 
-export async function renderAndUploadPdfPages(file: File, recullId: string) {
+export async function renderAndUploadPdfPages(
+  file: File,
+  recullId: string,
+  onPage?: (pageNumber: number, totalPages: number) => void,
+) {
   const pdfjsLib: any = await import("pdfjs-dist");
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
@@ -58,6 +64,7 @@ export async function renderAndUploadPdfPages(file: File, recullId: string) {
   const pages: RenderedPdfPage[] = [];
 
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+    onPage?.(pageNumber, pdf.numPages);
     const page = await pdf.getPage(pageNumber);
 
     const textContent = await page.getTextContent();
