@@ -10,6 +10,7 @@ import {
   type ResumImportacio,
 } from "@/lib/automatic";
 import { compta, esSistema, netejaTitolRecull, type Impact, type PressRecull } from "@/lib/model";
+import { agrupaPerMes, calendariRecull, nomRecull } from "@/lib/periode";
 import type { Avis, Vista } from "./App";
 
 type Props = {
@@ -368,49 +369,61 @@ function LlistaReculls({
       {reculls.length === 0 ? (
         <p className="buit">Encara no hi ha cap recull. Puja’n el primer a dalt.</p>
       ) : (
-        <ul className="llistaReculls">
-          {reculls.map((recull) => {
-            const c = comptes.get(recull.id) ?? { noticies: 0, perRevisar: 0 };
-            return (
-              <li key={recull.id}>
-                <div className="infoRecull">
-                  <b>{netejaTitolRecull(recull.title)}</b>
-                  <span>
-                    {n(c.noticies)} notícies
-                    {c.perRevisar > 0 && <em> · {n(c.perRevisar)} per revisar</em>}
-                    {recull.createdAt && <> · importat el {new Date(recull.createdAt).toLocaleDateString("ca-ES")}</>}
-                  </span>
-                </div>
-                <div className="accionsRecull">
-                  <button className="boto petit" onClick={() => obreArxiu(recull.id)}>
-                    Veure notícies
-                  </button>
-                  {recull.pdfFileUrl && (
-                    <a className="boto petit" href={recull.pdfFileUrl} target="_blank" rel="noreferrer">
-                      PDF ↗
-                    </a>
-                  )}
-                  <button
-                    className="boto petit textPerill"
-                    disabled={eliminant === recull.id}
-                    onClick={async () => {
-                      const ok = window.confirm(
-                        `Vols eliminar el recull «${netejaTitolRecull(recull.title)}»?\n\n` +
-                          "S'esborraran el PDF i totes les seves notícies, també les revisades. No es pot desfer.",
-                      );
-                      if (!ok) return;
-                      setEliminant(recull.id);
-                      await eliminaRecull(recull);
-                      setEliminant(null);
-                    }}
-                  >
-                    {eliminant === recull.id ? "Eliminant…" : "Eliminar"}
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        agrupaPerMes(reculls).map((grup) => (
+          <div key={grup.mes} className="grupMes">
+            <h3 className="titolMes">{grup.mes}</h3>
+            <ul className="llistaReculls">
+              {grup.reculls.map((recull) => {
+                const c = comptes.get(recull.id) ?? { noticies: 0, perRevisar: 0 };
+                const calendari = calendariRecull(recull);
+                return (
+                  <li key={recull.id}>
+                    <div className="capRecull">
+                      <div className={calendari ? "calendari" : "calendari senseData"} aria-hidden="true">
+                        <span className="calMes">{calendari?.mes ?? "PDF"}</span>
+                        <span className="calDies">{calendari?.dies ?? "?"}</span>
+                      </div>
+                      <div className="infoRecull" title={netejaTitolRecull(recull.title)}>
+                        <b>{nomRecull(recull)}</b>
+                        <span>
+                          {n(c.noticies)} notícies
+                          {c.perRevisar > 0 && <em> · {n(c.perRevisar)} per revisar</em>}
+                          {recull.createdAt && <> · importat el {new Date(recull.createdAt).toLocaleDateString("ca-ES")}</>}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="accionsRecull">
+                      <button className="boto petit" onClick={() => obreArxiu(recull.id)}>
+                        Veure notícies
+                      </button>
+                      {recull.pdfFileUrl && (
+                        <a className="boto petit" href={recull.pdfFileUrl} target="_blank" rel="noreferrer">
+                          PDF ↗
+                        </a>
+                      )}
+                      <button
+                        className="boto petit textPerill"
+                        disabled={eliminant === recull.id}
+                        onClick={async () => {
+                          const ok = window.confirm(
+                            `Vols eliminar el recull «${netejaTitolRecull(recull.title)}»?\n\n` +
+                              "S'esborraran el PDF i totes les seves notícies, també les revisades. No es pot desfer.",
+                          );
+                          if (!ok) return;
+                          setEliminant(recull.id);
+                          await eliminaRecull(recull);
+                          setEliminant(null);
+                        }}
+                      >
+                        {eliminant === recull.id ? "Eliminant…" : "Eliminar"}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))
       )}
     </div>
   );

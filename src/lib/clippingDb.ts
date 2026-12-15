@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import type { Impact, PressRecull } from "@/lib/model";
+import { ordenaReculls } from "@/lib/periode";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -106,7 +107,7 @@ export async function fetchRecullsFromSupabase(): Promise<PressRecull[]> {
 
   if (error) throw error;
 
-  return (data ?? []).map((recull: any) => ({
+  const reculls: PressRecull[] = (data ?? []).map((recull: any) => ({
     id: recull.id,
     title: recull.title,
     periodStart: recull.period_start,
@@ -116,6 +117,9 @@ export async function fetchRecullsFromSupabase(): Promise<PressRecull[]> {
     status: recull.status,
     createdAt: recull.created_at,
   }));
+
+  // Ordenats pel període que cobreixen (les dates del títol), del més recent al més antic.
+  return ordenaReculls(reculls);
 }
 
 /** Desa canvis d'una notícia (camps en camelCase). */

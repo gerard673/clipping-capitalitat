@@ -17,6 +17,7 @@ import {
 } from "@/lib/model";
 import { exportaCsv } from "@/lib/csv";
 import type { Vista } from "./App";
+import OpcionsReculls from "./OpcionsReculls";
 
 type Props = {
   impacts: Impact[];
@@ -73,11 +74,7 @@ export default function Informe({ impacts, reculls, anarA }: Props) {
           <span>Recull</span>
           <select value={recull} onChange={(e) => setRecull(e.target.value)}>
             <option value="">Tots</option>
-            {reculls.map((r) => (
-              <option key={r.id} value={r.id}>
-                {netejaTitolRecull(r.title)}
-              </option>
-            ))}
+            <OpcionsReculls reculls={reculls} />
           </select>
         </label>
         <label className="filtre">

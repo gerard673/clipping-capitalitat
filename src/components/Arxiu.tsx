@@ -16,6 +16,7 @@ import {
 } from "@/lib/model";
 import { exportaCsv } from "@/lib/csv";
 import { Editor, EtiquetaEstat, Pagines, canvisDe, textPagines, useEsborrany } from "./Fitxa";
+import OpcionsReculls from "./OpcionsReculls";
 
 type Props = {
   impacts: Impact[];
@@ -37,10 +38,8 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
   const [limit, setLimit] = useState(PER_PAGINA);
   const [obertId, setObertId] = useState<string | null>(null);
 
-  const ordreRecull = useMemo(() => {
-    const ordenats = [...reculls].sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
-    return new Map(ordenats.map((r, index) => [r.id, index]));
-  }, [reculls]);
+  // Els reculls ja arriben ordenats per data (del més recent al més antic).
+  const ordreRecull = useMemo(() => new Map(reculls.map((r, index) => [r.id, index])), [reculls]);
 
   const noticies = useMemo(() => impacts.filter((i) => !esSistema(i)), [impacts]);
   const campanyes = useMemo(
@@ -110,11 +109,7 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
           <span>Recull</span>
           <select value={recull} onChange={(e) => reinicia(() => setRecull(e.target.value))}>
             <option value="">Tots</option>
-            {reculls.map((r) => (
-              <option key={r.id} value={r.id}>
-                {netejaTitolRecull(r.title)}
-              </option>
-            ))}
+            <OpcionsReculls reculls={reculls} />
           </select>
         </label>
 

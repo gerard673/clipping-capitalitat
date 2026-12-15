@@ -758,6 +758,71 @@ code {
   border-top: 0;
 }
 
+.grupMes + .grupMes {
+  margin-top: 26px;
+}
+
+.titolMes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tinta-suau);
+}
+
+.titolMes::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--linia);
+}
+
+.capRecull {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.calendari {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: 92px;
+  border: 1px solid var(--linia-forta);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--superficie);
+  text-align: center;
+  line-height: 1.1;
+}
+
+.calMes {
+  padding: 4px 2px;
+  background: var(--vermell);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.calDies {
+  padding: 7px 2px 8px;
+  font-size: 23px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.calendari.senseData .calMes {
+  background: var(--tinta-fluixa);
+}
+
 .infoRecull {
   display: flex;
   flex-direction: column;

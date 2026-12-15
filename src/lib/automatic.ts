@@ -20,6 +20,7 @@ import {
 } from "@/lib/clippingDb";
 import { netejaTitolRecull, type Impact, type PressRecull } from "@/lib/model";
 import { renderAndUploadPdfPages } from "@/lib/pdfPages";
+import { ordenaReculls } from "@/lib/periode";
 
 export type CanviPendent = {
   id: string;
@@ -43,10 +44,6 @@ export type Analisi = {
   mitjansPerDifusio: Map<number, string>;
 };
 
-function ordenaReculls(reculls: PressRecull[]) {
-  return [...reculls].sort((a, b) => String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")));
-}
-
 export function analitza(impacts: Impact[], reculls: PressRecull[]): Analisi {
   const perRecull = new Map<string, Impact[]>();
   for (const impact of impacts) {
@@ -55,7 +52,8 @@ export function analitza(impacts: Impact[], reculls: PressRecull[]): Analisi {
     perRecull.get(impact.recullId)!.push(impact);
   }
 
-  const ordenats = ordenaReculls(reculls).filter((r) => perRecull.has(r.id));
+  // Del recull més antic al més recent: una notícia repetida es queda al primer recull on surt.
+  const ordenats = ordenaReculls(reculls, "antics").filter((r) => perRecull.has(r.id));
   const perId = new Map(impacts.map((impact) => [impact.id, impact]));
 
   const resultats = classificaReculls(

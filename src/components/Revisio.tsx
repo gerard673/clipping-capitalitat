@@ -5,6 +5,7 @@ import { canvisUtils, type Analisi } from "@/lib/automatic";
 import { netejaTitolRecull, type Impact, type PressRecull } from "@/lib/model";
 import { Editor, Pagines, canvisDe, textPagines, useEsborrany } from "./Fitxa";
 import type { Vista } from "./App";
+import OpcionsReculls from "./OpcionsReculls";
 
 type Props = {
   impacts: Impact[];
@@ -19,10 +20,8 @@ export default function Revisio({ impacts, reculls, analisi, desa, unirAmbAnteri
   const [filtreRecull, setFiltreRecull] = useState("");
   const [actualId, setActualId] = useState<string | null>(null);
 
-  const ordreRecull = useMemo(() => {
-    const ordenats = [...reculls].sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
-    return new Map(ordenats.map((r, index) => [r.id, index]));
-  }, [reculls]);
+  // Els reculls ja arriben ordenats per data (del més recent al més antic).
+  const ordreRecull = useMemo(() => new Map(reculls.map((r, index) => [r.id, index])), [reculls]);
 
   const pendents = useMemo(
     () =>
@@ -83,13 +82,10 @@ export default function Revisio({ impacts, reculls, analisi, desa, unirAmbAnteri
               }}
             >
               <option value="">Tots els reculls</option>
-              {reculls
-                .filter((r) => pendentsPerRecull.has(r.id))
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {netejaTitolRecull(r.title)} ({pendentsPerRecull.get(r.id)})
-                  </option>
-                ))}
+              <OpcionsReculls
+                reculls={reculls.filter((r) => pendentsPerRecull.has(r.id))}
+                sufix={(r) => ` (${pendentsPerRecull.get(r.id)})`}
+              />
             </select>
           </label>
         )}
