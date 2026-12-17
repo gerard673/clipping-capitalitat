@@ -10,9 +10,9 @@ import {
   type FaseImportacio,
   type ResumImportacio,
 } from "@/lib/automatic";
-import { compta, esSistema, netejaTitolRecull, type Impact, type PressRecull } from "@/lib/model";
+import { compta, esSistema, faltenXifres, netejaTitolRecull, type Impact, type PressRecull } from "@/lib/model";
 import { agrupaPerMes, calendariRecull, nomRecull } from "@/lib/periode";
-import type { Avis, Vista } from "./App";
+import type { Avis, FiltreArxiu, Vista } from "./App";
 
 type Props = {
   impacts: Impact[];
@@ -21,7 +21,7 @@ type Props = {
   recarrega: () => Promise<void>;
   setAvis: (avis: Avis) => void;
   anarA: (vista: Vista) => void;
-  obreArxiu: (recullId?: string) => void;
+  obreArxiu: (filtre?: Partial<FiltreArxiu>) => void;
   eliminaRecull: (recull: PressRecull) => Promise<void>;
 };
 
@@ -30,6 +30,8 @@ const n = (value: number) => value.toLocaleString("ca-ES");
 export default function Inici({ impacts, reculls, analisi, recarrega, setAvis, anarA, obreArxiu, eliminaRecull }: Props) {
   const perRevisar = impacts.filter((i) => i.status === "pendent").length;
   const classificades = impacts.filter(compta).length;
+  const senseXifres = impacts.filter((i) => compta(i) && !esSistema(i) && faltenXifres(i));
+  const senseXifresEmissio = senseXifres.filter((i) => i.mediaType === "TV" || i.mediaType === "RADIO").length;
 
   return (
     <section className="pantalla">
@@ -45,6 +47,24 @@ export default function Inici({ impacts, reculls, analisi, recarrega, setAvis, a
       <Pujada analisi={analisi} recarrega={recarrega} anarA={anarA} />
 
       <AplicarCriteris analisi={analisi} recarrega={recarrega} setAvis={setAvis} />
+
+      {senseXifres.length > 0 && (
+        <div className="banda xifresPendents">
+          <div>
+            <b>
+              {n(senseXifres.length)} {senseXifres.length === 1 ? "notícia no té" : "notícies no tenen"} audiència o
+              valor econòmic.
+            </b>
+            <p>
+              {senseXifresEmissio > 0 && <>{n(senseXifresEmissio)} són de TV i ràdio buscades a mà. </>}
+              Si en teniu les xifres, escriviu-les i comptaran a l’informe.
+            </p>
+          </div>
+          <button className="boto" onClick={() => obreArxiu({ xifres: "falten" })}>
+            Completar les xifres
+          </button>
+        </div>
+      )}
 
       <div className="resum3">
         <button className={`targetaXifra ${perRevisar ? "destacada" : ""}`} onClick={() => anarA("revisio")}>
@@ -338,7 +358,7 @@ function LlistaReculls({
 }: {
   impacts: Impact[];
   reculls: PressRecull[];
-  obreArxiu: (recullId?: string) => void;
+  obreArxiu: (filtre?: Partial<FiltreArxiu>) => void;
   eliminaRecull: (recull: PressRecull) => Promise<void>;
 }) {
   const [eliminant, setEliminant] = useState<string | null>(null);
@@ -382,7 +402,7 @@ function LlistaReculls({
                       </div>
                     </div>
                     <div className="accionsRecull">
-                      <button className="boto petit" onClick={() => obreArxiu(recull.id)}>
+                      <button className="boto petit" onClick={() => obreArxiu({ recull: recull.id })}>
                         Veure notícies
                       </button>
                       {recull.pdfFileUrl && (

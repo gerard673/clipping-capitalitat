@@ -147,6 +147,31 @@ export default function Criteris() {
           </ul>
         </article>
 
+        <article className="targeta ampla">
+          <h2>Audiència i valor de la TV i la ràdio</h2>
+          <p>
+            Les notícies de TV i ràdio que busqueu a mà no porten audiència ni valor econòmic. Hi ha tres maneres
+            d’afegir-los:
+          </p>
+          <ul>
+            <li>
+              <b>Estàndards per programa o cadena.</b> Si el programa (Telenotícies, Betevé Notícies, El matí de Ràdio
+              4…) o la cadena té xifres de referència, l’audiència és la del programa i el valor és el temps d’emissió
+              per un preu per minut. El temps es llegeix del minutatge de la pàgina («Del minut 26:20 al 27:10»). Si no
+              n’hi ha, es fa servir un valor fix. Les xifres de referència són al fitxer{" "}
+              <code>src/lib/criteris.ts</code>.
+            </li>
+            <li>
+              <b>A la pàgina del PDF.</b> Si a la pàgina que feu a mà hi escriviu «Audiència: 120.000» i «Valor: 3.500
+              €», l’eina les llegeix.
+            </li>
+            <li>
+              <b>A mà a l’eina.</b> A la fitxa de cada notícia, o a l’arxiu amb el filtre «Hi falten xifres».
+            </li>
+          </ul>
+          <p>Mai se substitueixen unes xifres que la notícia ja tingui.</p>
+        </article>
+
         <article className="targeta ampla destacat">
           <h2>Quan queda «Per revisar»</h2>
           <ul>

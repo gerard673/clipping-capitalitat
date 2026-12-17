@@ -134,6 +134,50 @@ export function abastDe(impact: Impact) {
   return (impact.ots ?? 0) + (impact.amd ?? 0) + (impact.audienceMonthly ?? 0);
 }
 
+/** Notícia que no té audiència o no té valor econòmic (passa amb la TV i la ràdio buscades a mà). */
+export function faltenXifres(impact: Impact) {
+  return abastDe(impact) === 0 || valorDe(impact) === 0;
+}
+
+export type CampXifra = "ots" | "ave" | "audienceMonthly" | "economicMonthly";
+
+/** Quins camps s'omplen a mà per a l'audiència i el valor, segons el tipus de notícia. */
+export function campsXifres(
+  tipus: MediaType,
+  impact?: Impact,
+): { audiencia: CampXifra; valor: CampXifra; etAudiencia: string; etValor: string } {
+  const jaTeWeb = impact && (impact.audienceMonthly || impact.economicMonthly) && !impact.ots && !impact.ave;
+  if (tipus === "ONLINE" || jaTeWeb) {
+    return {
+      audiencia: "audienceMonthly",
+      valor: "economicMonthly",
+      etAudiencia: "Audiència mensual",
+      etValor: "Valor econòmic mensual (€)",
+    };
+  }
+  if (tipus === "PREMSA" || tipus === "REVISTA") {
+    return { audiencia: "ots", valor: "ave", etAudiencia: "Lectors", etValor: "Valor publicitari (€)" };
+  }
+  return { audiencia: "ots", valor: "ave", etAudiencia: "Audiència (persones)", etValor: "Valor econòmic (€)" };
+}
+
+/** Llegeix un número escrit a mà: "120.000", "3.500,50 €", "1200" (arrodonit a unitats). */
+export function llegeixNumero(text: string): number | undefined {
+  const net = text.replace(/[\s€]/g, "");
+  if (!net) return undefined;
+  let normal = net;
+  if (net.includes(",")) normal = net.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(net)) normal = net.replace(/\./g, "");
+  const valor = Number(normal);
+  // Nombres enters, com la resta de xifres (els cèntims no canvien res a l'informe).
+  return Number.isFinite(valor) && valor >= 0 ? Math.round(valor) : undefined;
+}
+
+/** Número en format català per a un camp d'escriure ("120.000"). */
+export function numeroPerEditar(valor?: number | null) {
+  return valor === undefined || valor === null ? "" : valor.toLocaleString("ca-ES", { maximumFractionDigits: 0 });
+}
+
 /** Converteix "dd/mm/yyyy" en un número ordenable (yyyymmdd). */
 export function dataOrdenable(value?: string) {
   const match = String(value ?? "").match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);

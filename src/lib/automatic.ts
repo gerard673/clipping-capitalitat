@@ -11,6 +11,7 @@ import {
   classificaReculls,
   enllacosDelGrup,
   textDelGrup,
+  type Estimacio,
   type ResultatGrup,
 } from "@/lib/classificador";
 import {
@@ -26,8 +27,11 @@ import { nomRecull, ordenaReculls, periodeDeTitol, etiquetaPeriode } from "@/lib
 export type CanviPendent = {
   id: string;
   row: Record<string, unknown>;
-  /** "titular": notícia classificada sola que torna a revisió perquè el titular s'ha llegit malament. */
-  resultat: "automatica" | "descartada" | "per revisar" | "titular";
+  /**
+   * "titular": notícia classificada sola que torna a revisió perquè el titular s'ha llegit malament.
+   * "xifres": notícia de TV o ràdio que rep l'audiència o el valor estàndard (no en tenia).
+   */
+  resultat: "automatica" | "descartada" | "per revisar" | "titular" | "xifres";
 };
 
 export type Analisi = {
@@ -39,6 +43,8 @@ export type Analisi = {
   potserContinuacio: Map<string, number>;
   /** Per què es va descartar cada notícia descartada (si se sap). */
   motiuDescart: Map<string, string>;
+  /** D'on surten l'audiència i el valor estàndard d'una notícia de TV o ràdio. */
+  estimacions: Map<string, string>;
   /** Canvis que es poden aplicar a les notícies pendents. */
   canvis: CanviPendent[];
   /** Claus (URL o codi) de les notícies que ja existeixen. */
@@ -76,6 +82,7 @@ export function analitza(impacts: Impact[], reculls: PressRecull[]): Analisi {
   const continuacioDe = new Map<string, number>();
   const potserContinuacio = new Map<string, number>();
   const motiuDescart = new Map<string, string>();
+  const estimacions = new Map<string, string>();
   const canvis: CanviPendent[] = [];
   /** Notícies amb la mateixa URL o el mateix codi, per explicar les repetides. */
   const copies = new Map<string, { impact: Impact; recullId: string; nom: string; pagina: number }[]>();
@@ -101,6 +108,17 @@ export function analitza(impacts: Impact[], reculls: PressRecull[]): Analisi {
       }
       if (impactCap.status === "arxivat" && !impactCap.topic && grup.descartada) {
         motiuDescart.set(impactCap.id, grup.descartada);
+      }
+
+      // TV i ràdio: audiència i valor estàndard per a les que no en tenen (mai se substitueixen).
+      if (grup.estimacio) {
+        estimacions.set(impactCap.id, textEstimacio(grup.estimacio));
+        if (impactCap.status === "revisat" || impactCap.status === "validat") {
+          const row: Record<string, unknown> = {};
+          if (!impactCap.ots && grup.camps.ots) row.ots = grup.camps.ots;
+          if (!impactCap.ave && grup.camps.ave) row.ave = grup.camps.ave;
+          if (Object.keys(row).length) canvis.push({ id: impactCap.id, row, resultat: "xifres" });
+        }
       }
 
       // Notícies classificades soles amb el titular mal llegit: tornen a revisió.
@@ -167,12 +185,23 @@ export function analitza(impacts: Impact[], reculls: PressRecull[]): Analisi {
     }
   }
 
-  return { motius, continuacioDe, potserContinuacio, motiuDescart, canvis, existents, mitjansPerDifusio };
+  return { motius, continuacioDe, potserContinuacio, motiuDescart, estimacions, canvis, existents, mitjansPerDifusio };
 }
 
 /** Canvis que val la pena aplicar: els que classifiquen, descarten o tornen a revisió alguna notícia. */
 export function canvisUtils(analisi: Analisi) {
   return analisi.canvis.filter((canvi) => canvi.resultat !== "per revisar");
+}
+
+/** "Xifres estàndard de «Telenotícies (TV3)»: 50 s d'emissió." */
+function textEstimacio(estimacio: Estimacio) {
+  const { durada } = estimacio;
+  const temps = durada
+    ? durada >= 60
+      ? `${Math.floor(durada / 60)} min${durada % 60 ? ` ${durada % 60} s` : ""}`
+      : `${durada} s`
+    : undefined;
+  return `Xifres estàndard de «${estimacio.estandard}»${temps ? `: ${temps} d’emissió` : " (la pàgina no diu el minutatge)"}.`;
 }
 
 /** Quantes notícies canviarien si s'apliquessin els criteris. */
@@ -185,6 +214,7 @@ export function resumCanvis(analisi: Analisi) {
     descartades: compta("descartada"),
     perRevisar: compta("per revisar"),
     titulars: compta("titular"),
+    xifres: compta("xifres"),
   };
 }
 
@@ -192,7 +222,10 @@ export function resumCanvis(analisi: Analisi) {
  * Frase que explica què passarà (o què ha passat) en aplicar els criteris:
  * "12 quedaran classificades, 3 es descartaran (...) i 2 notícies classificades soles tornaran a «Per revisar»...".
  */
-export function fraseCanvis(r: { automatiques: number; descartades: number; titulars: number }, temps: "futur" | "fet" = "futur") {
+export function fraseCanvis(
+  r: { automatiques: number; descartades: number; titulars: number; xifres?: number },
+  temps: "futur" | "fet" = "futur",
+) {
   const n = (x: number) => x.toLocaleString("ca-ES");
   const futur = temps === "futur";
   const parts: string[] = [];
@@ -210,6 +243,12 @@ export function fraseCanvis(r: { automatiques: number; descartades: number; titu
     const un = r.titulars === 1;
     parts.push(
       `${n(r.titulars)} ${un ? "notícia classificada sola" : "notícies classificades soles"} ${futur ? (un ? "tornarà" : "tornaran") : un ? "ha tornat" : "han tornat"} a «Per revisar» perquè el titular s’ha llegit malament`,
+    );
+  }
+  if (r.xifres) {
+    const un = r.xifres === 1;
+    parts.push(
+      `${n(r.xifres)} ${un ? "notícia de TV o ràdio" : "notícies de TV i ràdio"} ${futur ? (un ? "rebrà" : "rebran") : un ? "ha rebut" : "han rebut"} l’audiència o el valor estàndard`,
     );
   }
   if (parts.length <= 1) return parts.join("");
@@ -239,6 +278,7 @@ export async function aplicaCriteris(analisi: Analisi, onProgress: (fets: number
     descartades: canvis.filter((c) => c.resultat === "descartada").length,
     perRevisar: canvis.filter((c) => c.resultat === "per revisar").length,
     titulars: canvis.filter((c) => c.resultat === "titular").length,
+    xifres: canvis.filter((c) => c.resultat === "xifres").length,
   };
 }
 

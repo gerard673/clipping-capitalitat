@@ -306,3 +306,56 @@ export const MOTIUS_DESCART = [
   "Publicitat, agenda o programació",
   "No es pot llegir",
 ];
+
+/* ------------------------------------------------------------------ */
+/* TV i ràdio: audiència i valor estàndard                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Xifres de referència per als impactes de TV i ràdio que es busquen a mà (i que per tant no porten
+ * audiència ni valor). Quan una notícia coincideix amb un estàndard:
+ *  - l'audiència és la del programa o la cadena;
+ *  - el valor és el temps d'emissió × el valor per minut. El temps es llegeix del minutatge de la
+ *    pàgina ("Del minut 26:20 al 27:10", "De l'01:45 al 06:30"). Si no n'hi ha, es fa servir
+ *    `valorSenseMinutatge`.
+ * Les xifres només s'afegeixen si la notícia no en té: mai se substitueixen les que ja hi ha.
+ * L'ordre importa: es fa servir el primer que coincideix, per això els programes van abans que les cadenes.
+ */
+export type EstandardEmissio = {
+  nom: string;
+  tipus: "TV" | "RADIO";
+  /** Paraules que el reconeixen al nom del mitjà, al programa, al titular o a l'enllaç. */
+  paraules: string[];
+  /** Persones que el veuen o l'escolten. */
+  audiencia?: number;
+  /** Euros per minut d'emissió. */
+  valorPerMinut?: number;
+  /** Euros quan la pàgina no diu quanta estona dura la notícia. */
+  valorSenseMinutatge?: number;
+};
+
+export const ESTANDARDS_EMISSIO: EstandardEmissio[] = [
+  // Programes de televisió
+  { nom: "Telenotícies (TV3)", tipus: "TV", paraules: ["telenoticies"] },
+  { nom: "Betevé Notícies", tipus: "TV", paraules: ["btv noticies", "beteve noticies"] },
+  { nom: "Bon dia Barcelona (Betevé)", tipus: "TV", paraules: ["bon dia barcelona"] },
+  { nom: "Via 15 (La Xarxa / Betevé)", tipus: "TV", paraules: ["via 15"] },
+  { nom: "L'Informatiu (La 1)", tipus: "TV", paraules: ["linformatiu", "l'informatiu"] },
+  { nom: "Punts de vista (La 2)", tipus: "TV", paraules: ["punts de vista"] },
+
+  // Programes i cadenes de ràdio
+  { nom: "El matí de Ràdio 4", tipus: "RADIO", paraules: ["mati de radio 4"] },
+  { nom: "Ràdio 4 (altres programes)", tipus: "RADIO", paraules: ["radio 4"] },
+  { nom: "Catalunya Ràdio", tipus: "RADIO", paraules: ["catalunya radio"] },
+  { nom: "RAC1", tipus: "RADIO", paraules: ["rac1", "rac 1"] },
+  { nom: "Cadena SER", tipus: "RADIO", paraules: ["cadena ser", "cadenaser"] },
+  { nom: "Onda Cero", tipus: "RADIO", paraules: ["onda cero", "ondacero"] },
+  { nom: "Ràdio Nacional d'Espanya", tipus: "RADIO", paraules: ["radio nacional", "rne"] },
+  { nom: "Ràdio Sant Boi", tipus: "RADIO", paraules: ["radio sant boi"] },
+
+  // Cadenes de televisió (altres programes)
+  { nom: "TV3 / 3Cat (altres programes)", tipus: "TV", paraules: ["tv3", "3cat", "3catinfo"] },
+  { nom: "Betevé (altres programes)", tipus: "TV", paraules: ["beteve", "btv"] },
+  { nom: "La Xarxa", tipus: "TV", paraules: ["la xarxa"] },
+  { nom: "RTVE (La 1, La 2...)", tipus: "TV", paraules: ["la 1", "la 2", "rtve"] },
+];

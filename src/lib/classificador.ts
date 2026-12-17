@@ -14,6 +14,7 @@ import {
   ABAST,
   CAMPANYA_GENERAL,
   CAMPANYES,
+  ESTANDARDS_EMISSIO,
   IMPORTANCIA,
   MITJANS_ALIES,
   MITJANS_BARCELONA,
@@ -24,6 +25,7 @@ import {
   PARAULES_CONTEXT,
   SENSE_CAMPANYA,
   TEXT_MINIM,
+  type EstandardEmissio,
 } from "./criteris";
 
 export type TipusPeca = "PREMSA" | "ONLINE" | "TV" | "RADIO" | "REVISTA" | "PENDENT";
@@ -130,6 +132,8 @@ export type ResultatGrup = {
   clau: string | null;
   /** Si s'ha descartat automàticament (per exemple, perquè és repetida), el motiu. */
   descartada?: string;
+  /** Xifres de TV o ràdio calculades amb un estàndard (perquè la pàgina no en portava). */
+  estimacio?: Estimacio;
   /** Si sembla (sense seguretat) la continuació d'una notícia anterior, la pàgina d'aquella notícia. */
   possibleContinuacioDe?: number;
 };
@@ -222,6 +226,54 @@ function esLlegible(text: string) {
   if (chars.length < 40) return true;
   const lletres = chars.match(/[A-Za-zÀ-ÿ·]/g)?.length ?? 0;
   return lletres / chars.length > 0.72;
+}
+
+/* ------------------------------------------------------------------ */
+/* TV i ràdio: minutatge i xifres estàndard                           */
+/* ------------------------------------------------------------------ */
+
+export type Estimacio = {
+  estandard: string;
+  /** Segons d'emissió, si la pàgina en diu el minutatge. */
+  durada?: number;
+  audiencia?: number;
+  valor?: number;
+};
+
+function segonsDe(temps: string) {
+  const parts = temps.split(":").map(Number);
+  if (parts.some((p) => !Number.isFinite(p))) return undefined;
+  if (parts.length === 1) return parts[0] * 60; // "al 38" → minut 38
+  if (parts.length === 2) return parts[0] * 60 + parts[1]; // mm:ss
+  return parts[0] * 3600 + parts[1] * 60 + parts[2]; // hh:mm:ss
+}
+
+/** Segons d'emissió a partir del minutatge: "Del minut 26:20 al 27:10", "De l'01:45 al 06:30". */
+export function duradaEmissio(text: string) {
+  const net = normalitza(text);
+  const m = net.match(
+    /\bdel?\s*(?:l')?\s*(?:minut\s+|segon\s+)?(\d{1,2}(?::\d{1,2}){1,2})\s+(?:al|a\s*l')\s*(?:minut\s+|segon\s+)?(\d{1,2}(?::\d{1,2}){0,2})\b/,
+  );
+  if (!m) return undefined;
+  const inici = segonsDe(m[1]);
+  const fi = segonsDe(m[2]);
+  if (inici === undefined || fi === undefined) return undefined;
+  const durada = fi - inici;
+  return durada > 0 && durada <= 30 * 60 ? durada : undefined;
+}
+
+/** Primer estàndard de TV o ràdio que coincideix amb el mitjà, el programa, el titular o l'enllaç. */
+export function trobaEstandard(textos: (string | undefined | null)[]): EstandardEmissio | undefined {
+  const text = normalitza(textos.filter(Boolean).join(" ")).replace(/[^a-z0-9']+/g, " ");
+  return ESTANDARDS_EMISSIO.find((estandard) => contéAlguna(text, estandard.paraules));
+}
+
+function estimaXifres(estandard: EstandardEmissio, durada?: number): Estimacio {
+  const valor =
+    durada && estandard.valorPerMinut !== undefined
+      ? Math.round((durada / 60) * estandard.valorPerMinut)
+      : estandard.valorSenseMinutatge;
+  return { estandard: estandard.nom, durada, audiencia: estandard.audiencia, valor };
 }
 
 /* ------------------------------------------------------------------ */
@@ -631,6 +683,9 @@ function titolDeUrl(url?: string) {
   }
 }
 
+/** Línies d'una pàgina manual amb xifres ("Audiència: 120.000", "Valor: 3.500 €"). */
+const LINIA_XIFRA = /^(audi[eè]ncia|oients|espectadors|valor)[^:]{0,25}:/i;
+
 function llegeixManual(ls: string[], text: string, links?: string[]): Fitxa {
   const url = urlPrincipal(links, ls);
   const domini = dominiDe(url);
@@ -639,7 +694,7 @@ function llegeixManual(ls: string[], text: string, links?: string[]): Fitxa {
   const finsUrl = ls.findIndex((line, index) => index >= inici && /^https?:\/\//i.test(line));
   const candidates = ls
     .slice(inici, finsUrl > inici ? finsUrl : Math.min(ls.length, inici + 6))
-    .filter((line) => !/^(àudio|audio|vídeo|video):/i.test(line) && esLlegible(line));
+    .filter((line) => !/^(àudio|audio|vídeo|video):/i.test(line) && !LINIA_XIFRA.test(line) && esLlegible(line));
 
   const mitjaConegut = aliesMitja(domini, ...candidates.slice(0, 2));
   const titolLinies = candidates.filter((line, index) => {
@@ -651,8 +706,14 @@ function llegeixManual(ls: string[], text: string, links?: string[]): Fitxa {
   const deUrl = titolDeUrl(url);
   if ((!titol || titol.split(" ").length <= 4) && deUrl) titol = titol ? `${titol} · ${deUrl}` : deUrl;
 
+  // Xifres escrites a la pàgina: "Audiència: 120.000" i "Valor: 3.500 €"
+  const audiencia = text.match(/^\s*(?:audi[eè]ncia|oients|espectadors)[^:\n]{0,20}:\s*([\d.]+)/im)?.[1];
+  const valor = text.match(/^\s*valor[^:\n]{0,25}:\s*([\d.,]+)\s*€?/im)?.[1];
+
   return {
     format: "manual",
+    ots: numero(audiencia),
+    ave: euros(valor),
     mitja: mitjaConegut ?? (candidates[0] && candidates[0].split(" ").length <= 4 ? candidates[0] : domini),
     seccio: candidates.length > 1 && candidates[0].split(" ").length <= 6 ? candidates[0] : undefined,
     url,
@@ -945,6 +1006,26 @@ export function classificaRecull(paginesEntrada: PaginaEntrada[], context: Conte
       tipus = "REVISTA";
     }
 
+    // TV i ràdio: l'estàndard del programa o la cadena en dona el tipus i, si la pàgina no en porta,
+    // l'audiència i el valor (temps d'emissió × valor per minut).
+    let estimacio: Estimacio | undefined;
+    if (fitxa.format === "manual" || fitxa.format === "emissio") {
+      const estandard = trobaEstandard([
+        mitja,
+        fitxa.mitja,
+        fitxa.seccio,
+        fitxa.titol,
+        fitxa.url,
+        fitxa.cos.split("\n").slice(0, 4).join(" "),
+      ]);
+      if (estandard) {
+        if (fitxa.format === "manual") tipus = estandard.tipus;
+        if (fitxa.ots === undefined || fitxa.ave === undefined) estimacio = estimaXifres(estandard, duradaEmissio(fitxa.cos));
+      }
+    }
+    const ots = fitxa.ots ?? estimacio?.audiencia;
+    const ave = fitxa.ave ?? estimacio?.valor;
+
     // Motius de dubte
     const textTotal = `${fitxa.titol ?? ""}\n${fitxa.cos}`;
     const llegible = esLlegible(fitxa.cos);
@@ -1013,7 +1094,7 @@ export function classificaRecull(paginesEntrada: PaginaEntrada[], context: Conte
     }
 
     const protagonisme = alTitular ? "titular" : alText ? "text" : "cap";
-    const abast = abastDe(fitxa, tipus);
+    const abast = abastDe({ ...fitxa, ots }, tipus);
     const importance = IMPORTANCIA[protagonisme][abast];
 
     const mitjaFinal = mitja ?? "Mitjà pendent";
@@ -1034,8 +1115,8 @@ export function classificaRecull(paginesEntrada: PaginaEntrada[], context: Conte
       page_number: fitxa.paginaDiari ?? null,
       frequency: fitxa.frequencia ?? null,
       diffusion: fitxa.difusio ?? null,
-      ots: fitxa.ots ?? null,
-      ave: fitxa.ave ?? null,
+      ots: ots ?? null,
+      ave: ave ?? null,
       area: fitxa.area ?? null,
       url: fitxa.url ?? null,
       source_domain: domini ?? null,
@@ -1059,6 +1140,7 @@ export function classificaRecull(paginesEntrada: PaginaEntrada[], context: Conte
       camps,
       motius: descartada ? [] : motius,
       descartada,
+      estimacio: estimacio && (estimacio.audiencia !== undefined || estimacio.valor !== undefined) ? estimacio : undefined,
       clau,
       possibleContinuacioDe: grup.dubteContinuacio,
     };

@@ -16,6 +16,9 @@ import Arxiu from "./Arxiu";
 import Informe from "./Informe";
 import Criteris from "./Criteris";
 
+/** Filtres amb què s'obre l'arxiu des d'una altra pantalla. */
+export type FiltreArxiu = { recull: string; xifres: "" | "falten" };
+
 export type Vista = "inici" | "revisio" | "arxiu" | "informe" | "criteris";
 
 export type Avis = { text: string; tipus: "ok" | "error" };
@@ -27,7 +30,7 @@ export default function App() {
   const [carregant, setCarregant] = useState(true);
   const [errorCarrega, setErrorCarrega] = useState<string | null>(null);
   const [avis, setAvis] = useState<Avis | null>(null);
-  const [recullArxiu, setRecullArxiu] = useState("");
+  const [filtreArxiu, setFiltreArxiu] = useState<FiltreArxiu>({ recull: "", xifres: "" });
 
   const analisi = useMemo(() => analitza(impacts, reculls), [impacts, reculls]);
   const perRevisar = useMemo(() => impacts.filter((i) => i.status === "pendent").length, [impacts]);
@@ -123,8 +126,8 @@ export default function App() {
     [recarrega],
   );
 
-  const obreArxiu = useCallback((recullId = "") => {
-    setRecullArxiu(recullId);
+  const obreArxiu = useCallback((filtre: Partial<FiltreArxiu> = {}) => {
+    setFiltreArxiu({ recull: "", xifres: "", ...filtre });
     setVista("arxiu");
     window.scrollTo({ top: 0 });
   }, []);
@@ -204,12 +207,12 @@ export default function App() {
           />
         ) : vista === "arxiu" ? (
           <Arxiu
-            key={recullArxiu}
+            key={`${filtreArxiu.recull}|${filtreArxiu.xifres}`}
             impacts={impacts}
             reculls={reculls}
             analisi={analisi}
             desa={desa}
-            recullInicial={recullArxiu}
+            filtreInicial={filtreArxiu}
           />
         ) : vista === "informe" ? (
           <Informe impacts={impacts} reculls={reculls} anarA={canviaVista} />

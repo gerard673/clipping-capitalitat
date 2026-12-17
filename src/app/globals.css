@@ -444,6 +444,11 @@ code {
   margin: 0;
 }
 
+.banda.xifresPendents {
+  background: var(--superficie);
+  border: 1px solid var(--linia-forta);
+}
+
 .creix {
   flex: 1;
 }
@@ -1260,6 +1265,87 @@ textarea:focus {
   background: var(--superficie);
 }
 
+/* Arxiu: completar audiència i valor */
+
+.ajudaXifres {
+  margin: 0 0 14px;
+  color: var(--tinta-suau);
+}
+
+.llistaNoticies li.filaXifres {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 0;
+}
+
+.infoFilaXifres {
+  min-width: 0;
+}
+
+.formXifres {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.formXifres label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--tinta-suau);
+}
+
+.formXifres .boto {
+  width: auto;
+  display: inline-flex;
+  min-height: 44px;
+  padding: 6px 18px;
+  border: 1.5px solid var(--tinta);
+  background: var(--tinta);
+}
+
+.formXifres .boto:disabled {
+  background: var(--tinta-fluixa);
+  border-color: var(--tinta-fluixa);
+}
+
+.formXifres input {
+  width: 150px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--linia-forta);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 16px;
+  background: var(--superficie);
+}
+
+.formXifres input[aria-invalid="true"],
+.camp input[aria-invalid="true"] {
+  border-color: var(--vermell);
+}
+
+.errorCamp {
+  color: var(--vermell-fosc);
+  font-size: 14px;
+}
+
+.xifresFitxa {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.xifresFitxa .ajuda {
+  margin: -6px 0 4px;
+  font-size: 15px;
+  color: var(--tinta-suau);
+}
+
 .cosNoticia .motiuLlista {
   color: var(--vermell-fosc);
 }
@@ -1738,6 +1824,19 @@ fieldset.camp legend {
 
   .llistaNoticies button {
     grid-template-columns: 1fr auto;
+  }
+
+  .llistaNoticies li.filaXifres {
+    grid-template-columns: 1fr;
+    padding: 12px 16px;
+  }
+
+  .formXifres {
+    flex-wrap: wrap;
+  }
+
+  .formXifres input {
+    width: 130px;
   }
 
   .dataNoticia,

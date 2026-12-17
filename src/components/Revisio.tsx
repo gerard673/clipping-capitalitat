@@ -123,6 +123,7 @@ export default function Revisio({ impacts, reculls, analisi, desa, unirAmbAnteri
           motius={analisi.motius.get(actual.id) ?? []}
           esAutomatitzable={analisi.canvis.some((c) => c.id === actual.id && c.resultat !== "per revisar")}
           continuacioDe={analisi.continuacioDe.get(actual.id) ?? analisi.potserContinuacio.get(actual.id)}
+          notaXifres={analisi.estimacions.get(actual.id)}
           onConfirma={async (canvis) => {
             seguent();
             await desa(actual.id, { ...canvis, status: "validat" });
@@ -149,6 +150,7 @@ function FitxaRevisio({
   motius,
   esAutomatitzable,
   continuacioDe,
+  notaXifres,
   onConfirma,
   onDescarta,
   onSalta,
@@ -160,6 +162,7 @@ function FitxaRevisio({
   motius: string[];
   esAutomatitzable: boolean;
   continuacioDe?: number;
+  notaXifres?: string;
   onConfirma: (canvis: Partial<Impact>) => void;
   onDescarta: (canvis: Partial<Impact>) => void;
   onSalta: () => void;
@@ -228,7 +231,7 @@ function FitxaRevisio({
           ) : null}
         </div>
 
-        <Editor esborrany={esborrany} canvia={canvia} impact={impact} />
+        <Editor esborrany={esborrany} canvia={canvia} impact={impact} notaXifres={notaXifres} />
 
         {error && (
           <p className="errorFormulari" role="alert">

@@ -3,34 +3,40 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Analisi } from "@/lib/automatic";
 import {
-  ESTATS,
-  TIPUS,
+  campsXifres,
   dataOrdenable,
   esSistema,
+  ESTATS,
   etiquetaImportancia,
   etiquetaTipus,
+  faltenXifres,
+  llegeixNumero,
   netejaTitolRecull,
   normalitzaCerca,
+  numeroPerEditar,
+  TIPUS,
   type Impact,
   type PressRecull,
 } from "@/lib/model";
 import { exportaCsv } from "@/lib/csv";
 import { Editor, EtiquetaEstat, Pagines, TriaMotiu, canvisDe, motiuSuggerit, textPagines, useEsborrany } from "./Fitxa";
 import OpcionsReculls from "./OpcionsReculls";
+import type { FiltreArxiu } from "./App";
 
 type Props = {
   impacts: Impact[];
   reculls: PressRecull[];
   analisi: Analisi;
   desa: (id: string, fields: Partial<Impact>) => Promise<void>;
-  recullInicial: string;
+  filtreInicial: FiltreArxiu;
 };
 
 const PER_PAGINA = 50;
 
-export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }: Props) {
+export default function Arxiu({ impacts, reculls, analisi, desa, filtreInicial }: Props) {
   const [cerca, setCerca] = useState("");
-  const [recull, setRecull] = useState(recullInicial);
+  const [recull, setRecull] = useState(filtreInicial.recull);
+  const [xifres, setXifres] = useState<FiltreArxiu["xifres"]>(filtreInicial.xifres);
   const [tipus, setTipus] = useState("");
   const [campanya, setCampanya] = useState("");
   const [estat, setEstat] = useState("compten");
@@ -56,6 +62,7 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
         if (campanya && i.campaign !== campanya) return false;
         if (estat === "compten" && !(i.status === "revisat" || i.status === "validat")) return false;
         if (estat !== "compten" && estat && i.status !== estat) return false;
+        if (xifres === "falten" && !faltenXifres(i)) return false;
         if (termes.length) {
           const text = normalitzaCerca(`${i.title} ${i.mediaName} ${i.campaign} ${i.url ?? ""} ${i.author ?? ""}`);
           if (!termes.every((t) => text.includes(t))) return false;
@@ -68,11 +75,11 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
           : (ordreRecull.get(a.recullId ?? "") ?? 999) - (ordreRecull.get(b.recullId ?? "") ?? 999) ||
             a.pdfPageStart - b.pdfPageStart,
       );
-  }, [noticies, cerca, recull, tipus, campanya, estat, ordre, ordreRecull]);
+  }, [noticies, cerca, recull, tipus, campanya, estat, xifres, ordre, ordreRecull]);
 
   const visibles = filtrades.slice(0, limit);
   const obert = obertId ? impacts.find((i) => i.id === obertId) : undefined;
-  const hiHaFiltres = Boolean(cerca || recull || tipus || campanya || estat !== "compten");
+  const hiHaFiltres = Boolean(cerca || recull || tipus || campanya || xifres || estat !== "compten");
 
   function reinicia(fn: () => void) {
     fn();
@@ -149,7 +156,25 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
             <option value="">Totes</option>
           </select>
         </label>
+
+        <label className="filtre">
+          <span>Audiència i valor</span>
+          <select
+            value={xifres}
+            onChange={(e) => reinicia(() => setXifres(e.target.value as FiltreArxiu["xifres"]))}
+          >
+            <option value="">Totes</option>
+            <option value="falten">Hi falten xifres</option>
+          </select>
+        </label>
       </div>
+
+      {xifres === "falten" && filtrades.length > 0 && (
+        <p className="ajudaXifres">
+          Escriu l’audiència i el valor de cada notícia i prem «Desar». Quan en tingui totes dues, sortirà d’aquesta
+          llista i comptarà a l’informe.
+        </p>
+      )}
 
       <div className="infoResultats">
         <span>
@@ -164,6 +189,7 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
                   setTipus("");
                   setCampanya("");
                   setEstat("compten");
+                  setXifres("");
                 })
               }
             >
@@ -184,26 +210,30 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
         <p className="buit">Cap notícia coincideix amb la cerca.</p>
       ) : (
         <ul className="llistaNoticies">
-          {visibles.map((impact) => (
-            <li key={impact.id}>
-              <button onClick={() => setObertId(impact.id)}>
-                <span className="dataNoticia">{impact.publishedAt || "—"}</span>
-                <span className="cosNoticia">
-                  <b>{impact.title || "Sense titular"}</b>
-                  <span>
-                    {impact.mediaName} · {etiquetaTipus(impact.mediaType)} · {impact.campaign}
-                  </span>
-                  {impact.status === "arxivat" && (
-                    <span className="motiuLlista">
-                      Motiu: {analisi.motiuDescart.get(impact.id) ?? "no consta"}
+          {visibles.map((impact) =>
+            xifres === "falten" ? (
+              <FilaXifres key={impact.id} impact={impact} desa={desa} obre={() => setObertId(impact.id)} />
+            ) : (
+              <li key={impact.id}>
+                <button onClick={() => setObertId(impact.id)}>
+                  <span className="dataNoticia">{impact.publishedAt || "—"}</span>
+                  <span className="cosNoticia">
+                    <b>{impact.title || "Sense titular"}</b>
+                    <span>
+                      {impact.mediaName} · {etiquetaTipus(impact.mediaType)} · {impact.campaign}
                     </span>
-                  )}
-                </span>
-                <span className={`importancia imp-${impact.importance}`}>{etiquetaImportancia(impact.importance)}</span>
-                <EtiquetaEstat status={impact.status} />
-              </button>
-            </li>
-          ))}
+                    {impact.status === "arxivat" && (
+                      <span className="motiuLlista">
+                        Motiu: {analisi.motiuDescart.get(impact.id) ?? "no consta"}
+                      </span>
+                    )}
+                  </span>
+                  <span className={`importancia imp-${impact.importance}`}>{etiquetaImportancia(impact.importance)}</span>
+                  <EtiquetaEstat status={impact.status} />
+                </button>
+              </li>
+            ),
+          )}
         </ul>
       )}
 
@@ -221,6 +251,7 @@ export default function Arxiu({ impacts, reculls, analisi, desa, recullInicial }
           impact={obert}
           motiu={analisi.motiuDescart.get(obert.id)}
           motius={analisi.motius.get(obert.id) ?? []}
+          notaXifres={analisi.estimacions.get(obert.id)}
           tanca={() => setObertId(null)}
           desa={desa}
         />
@@ -233,12 +264,14 @@ function Detall({
   impact,
   motiu,
   motius,
+  notaXifres,
   tanca,
   desa,
 }: {
   impact: Impact;
   motiu?: string;
   motius: string[];
+  notaXifres?: string;
   tanca: () => void;
   desa: (id: string, fields: Partial<Impact>) => Promise<void>;
 }) {
@@ -319,7 +352,7 @@ function Detall({
               </div>
             )}
 
-            <Editor esborrany={esborrany} canvia={canvia} impact={impact} />
+            <Editor esborrany={esborrany} canvia={canvia} impact={impact} notaXifres={notaXifres} />
 
             {triantMotiu ? (
               <TriaMotiu
@@ -367,5 +400,77 @@ function Detall({
         </div>
       </div>
     </div>
+  );
+}
+
+/** Fila per escriure ràpidament l'audiència i el valor d'una notícia que no en té. */
+function FilaXifres({
+  impact,
+  desa,
+  obre,
+}: {
+  impact: Impact;
+  desa: (id: string, fields: Partial<Impact>) => Promise<void>;
+  obre: () => void;
+}) {
+  const camps = campsXifres(impact.mediaType, impact);
+  const [audiencia, setAudiencia] = useState(() => numeroPerEditar(impact[camps.audiencia]));
+  const [valor, setValor] = useState(() => numeroPerEditar(impact[camps.valor]));
+  const [desant, setDesant] = useState(false);
+  const nAudiencia = llegeixNumero(audiencia);
+  const nValor = llegeixNumero(valor);
+  const invalid = (audiencia.trim() !== "" && nAudiencia === undefined) || (valor.trim() !== "" && nValor === undefined);
+  const canviat = nAudiencia !== (impact[camps.audiencia] ?? undefined) || nValor !== (impact[camps.valor] ?? undefined);
+
+  async function desar(e: React.FormEvent) {
+    e.preventDefault();
+    if (invalid || !canviat) return;
+    setDesant(true);
+    // Una notícia classificada sola passa a «Revisada» quan algú hi escriu dades.
+    await desa(impact.id, {
+      [camps.audiencia]: nAudiencia,
+      [camps.valor]: nValor,
+      ...(impact.status === "revisat" ? { status: "validat" as const } : {}),
+    });
+    setDesant(false);
+  }
+
+  return (
+    <li className="filaXifres">
+      <button className="infoFilaXifres" onClick={obre}>
+        <span className="dataNoticia">{impact.publishedAt || "—"}</span>
+        <span className="cosNoticia">
+          <b>{impact.title || "Sense titular"}</b>
+          <span>
+            {impact.mediaName} · {etiquetaTipus(impact.mediaType)}
+          </span>
+        </span>
+      </button>
+      <form className="formXifres" onSubmit={desar}>
+        <label>
+          <span>{camps.etAudiencia}</span>
+          <input
+            inputMode="decimal"
+            value={audiencia}
+            placeholder="Sense dada"
+            aria-invalid={audiencia.trim() !== "" && nAudiencia === undefined}
+            onChange={(e) => setAudiencia(e.target.value)}
+          />
+        </label>
+        <label>
+          <span>{camps.etValor}</span>
+          <input
+            inputMode="decimal"
+            value={valor}
+            placeholder="Sense dada"
+            aria-invalid={valor.trim() !== "" && nValor === undefined}
+            onChange={(e) => setValor(e.target.value)}
+          />
+        </label>
+        <button className="boto primari petit" type="submit" disabled={invalid || !canviat || desant}>
+          {desant ? "Desant…" : "Desar"}
+        </button>
+      </form>
+    </li>
   );
 }

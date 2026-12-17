@@ -5,9 +5,12 @@ import { CAMPANYA_GENERAL, CAMPANYES, MOTIUS_DESCART, SENSE_CAMPANYA, TERRITORIS
 import {
   IMPORTANCIES,
   TIPUS,
+  campsXifres,
   etiquetaEstat,
   euros,
+  llegeixNumero,
   numero,
+  numeroPerEditar,
   type Impact,
 } from "@/lib/model";
 
@@ -23,6 +26,10 @@ export const CAMPS_EDITABLES = [
   "url",
   "author",
   "notes",
+  "ots",
+  "ave",
+  "audienceMonthly",
+  "economicMonthly",
 ] as const;
 
 export type Esborrany = Pick<Impact, (typeof CAMPS_EDITABLES)[number]>;
@@ -40,6 +47,10 @@ export function esborranyDe(impact: Impact): Esborrany {
     url: impact.url ?? "",
     author: impact.author ?? "",
     notes: impact.notes,
+    ots: impact.ots ?? undefined,
+    ave: impact.ave ?? undefined,
+    audienceMonthly: impact.audienceMonthly ?? undefined,
+    economicMonthly: impact.economicMonthly ?? undefined,
   };
 }
 
@@ -68,10 +79,13 @@ export function Editor({
   esborrany,
   canvia,
   impact,
+  notaXifres,
 }: {
   esborrany: Esborrany;
   canvia: <K extends keyof Esborrany>(camp: K, valor: Esborrany[K]) => void;
   impact: Impact;
+  /** D'on surten l'audiència i el valor, si són estàndard. */
+  notaXifres?: string;
 }) {
   const campanyes = [...CAMPANYES.map((c) => c.nom), CAMPANYA_GENERAL, SENSE_CAMPANYA];
   if (esborrany.campaign && !campanyes.includes(esborrany.campaign)) campanyes.push(esborrany.campaign);
@@ -151,6 +165,8 @@ export function Editor({
         </div>
       </fieldset>
 
+      <Xifres esborrany={esborrany} canvia={canvia} impact={impact} nota={notaXifres} />
+
       <details className="mesDades">
         <summary>Més dades</summary>
 
@@ -196,6 +212,80 @@ export function Editor({
         <Metriques impact={impact} />
       </details>
     </div>
+  );
+}
+
+/** Audiència i valor econòmic: es poden escriure a mà (la TV i la ràdio buscades a mà no en porten). */
+function Xifres({
+  esborrany,
+  canvia,
+  impact,
+  nota,
+}: {
+  esborrany: Esborrany;
+  canvia: <K extends keyof Esborrany>(camp: K, valor: Esborrany[K]) => void;
+  impact: Impact;
+  nota?: string;
+}) {
+  const camps = campsXifres(esborrany.mediaType, impact);
+  const buides = !esborrany[camps.audiencia] && !esborrany[camps.valor];
+  const esEmissio = esborrany.mediaType === "TV" || esborrany.mediaType === "RADIO";
+
+  return (
+    <div className="xifresFitxa">
+      <div className="dosColumnes">
+        <CampNumero
+          key={camps.audiencia}
+          etiqueta={camps.etAudiencia}
+          valor={esborrany[camps.audiencia]}
+          onChange={(valor) => canvia(camps.audiencia, valor)}
+        />
+        <CampNumero
+          key={camps.valor}
+          etiqueta={camps.etValor}
+          valor={esborrany[camps.valor]}
+          onChange={(valor) => canvia(camps.valor, valor)}
+        />
+      </div>
+      {nota && !buides && <p className="ajuda">{nota} Si les teniu exactes, canvieu-les.</p>}
+      {nota && buides && <p className="ajuda">{nota} S’hi posaran quan apliqueu els criteris des de l’inici.</p>}
+      {buides && esEmissio && !nota && (
+        <p className="ajuda">
+          Les notícies de TV i ràdio buscades a mà no porten audiència ni valor. Si els teniu, escriviu-los aquí i
+          comptaran a l’informe.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CampNumero({
+  etiqueta,
+  valor,
+  onChange,
+}: {
+  etiqueta: string;
+  valor?: number;
+  onChange: (valor: number | undefined) => void;
+}) {
+  const [text, setText] = useState(() => numeroPerEditar(valor));
+  const invalid = text.trim() !== "" && llegeixNumero(text) === undefined;
+
+  return (
+    <label className="camp">
+      <span>{etiqueta}</span>
+      <input
+        inputMode="decimal"
+        value={text}
+        placeholder="Sense dada"
+        aria-invalid={invalid}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(llegeixNumero(e.target.value));
+        }}
+      />
+      {invalid && <small className="errorCamp">Escriu només el número (per exemple, 120.000).</small>}
+    </label>
   );
 }
 
